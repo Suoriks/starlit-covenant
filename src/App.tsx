@@ -124,6 +124,7 @@ import {
   upgradeHero
 } from "./game/progression";
 import { loadAccount, resetAccount, saveAccount } from "./game/save";
+import { syncDomLanguage } from "./i18n/domTranslation";
 import { assetPath, cssAssetUrl } from "./ui/assets";
 import { accentStyle, formatIntent, formatReward, heroinePortraitSrc, metricLabel } from "./ui/viewHelpers";
 import type {
@@ -307,6 +308,10 @@ function App() {
   useEffect(() => {
     saveAccount(account);
   }, [account]);
+
+  useEffect(() => {
+    return syncDomLanguage(document.querySelector(".app-shell"), account.settings.language);
+  }, [account.settings.language, activeTab, battle, account]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
