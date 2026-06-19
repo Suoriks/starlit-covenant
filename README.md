@@ -2,6 +2,12 @@
 
 PC-first collectible card gacha prototype set in Astrea.
 
+## Download
+
+Download the Windows portable build: [Starlit Covenant v0.1.0 for Windows](https://github.com/Suoriks/starlit-covenant/releases/download/v0.1.0/Starlit-Covenant-Windows-v0.1.0.zip).
+
+Extract the archive and run `Starlit Covenant.exe`.
+
 ## Current Vertical Slice
 
 - React/Vite playable build with Electron packaging scaffold.
