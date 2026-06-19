@@ -1,0 +1,2 @@
+Deterministic local fallback for Act IV Comet Edge background.
+Prompt intent: clean anime sci-fi fantasy environment, observatory platform, comet trail, meteor shards, no UI, no text, no characters.

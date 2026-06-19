@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 768 1024" role="img" aria-label="Tomoe portrait">
+    <defs>
+      <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+        <stop offset="0" stop-color="#111820"/>
+        <stop offset="0.42" stop-color="#43a294"/>
+        <stop offset="1" stop-color="#0b0d12"/>
+      </linearGradient>
+      <radialGradient id="halo" cx="52%" cy="28%" r="55%">
+        <stop offset="0" stop-color="#a8fff2" stop-opacity="0.62"/>
+        <stop offset="0.38" stop-color="#55d4c0" stop-opacity="0.24"/>
+        <stop offset="1" stop-color="#55d4c0" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="costume" x1="0" x2="1" y1="0" y2="1">
+        <stop offset="0" stop-color="#7addce"/>
+        <stop offset="0.52" stop-color="#1a222c"/>
+        <stop offset="1" stop-color="#368378"/>
+      </linearGradient>
+      <linearGradient id="foil" x1="0" x2="1">
+        <stop offset="0" stop-color="#55d4c0" stop-opacity="0"/>
+        <stop offset="0.52" stop-color="#ffffff" stop-opacity="0.42"/>
+        <stop offset="1" stop-color="#55d4c0" stop-opacity="0"/>
+      </linearGradient>
+      <filter id="blur"><feGaussianBlur stdDeviation="10"/></filter>
+      <filter id="glow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    </defs>
+    <rect width="768" height="1024" fill="url(#bg)"/>
+    <rect width="768" height="1024" fill="url(#halo)"/>
+    <path d="M0 712 C168 652 270 716 416 662 C552 612 648 642 768 588 L768 1024 L0 1024 Z" fill="#070a0d" opacity="0.56"/>
+    <g opacity="0.62"><circle cx="294" cy="430" r="1.30" fill="#fff8d8" opacity="0.60"/><circle cx="373" cy="543" r="1.75" fill="#fff8d8" opacity="0.68"/><circle cx="452" cy="656" r="2.20" fill="#fff8d8" opacity="0.36"/><circle cx="531" cy="769" r="2.65" fill="#fff8d8" opacity="0.44"/><circle cx="610" cy="162" r="1.30" fill="#fff8d8" opacity="0.52"/><circle cx="689" cy="275" r="1.75" fill="#fff8d8" opacity="0.60"/><circle cx="100" cy="388" r="2.20" fill="#fff8d8" opacity="0.68"/><circle cx="179" cy="501" r="2.65" fill="#fff8d8" opacity="0.36"/><circle cx="258" cy="614" r="1.30" fill="#fff8d8" opacity="0.44"/><circle cx="337" cy="727" r="1.75" fill="#fff8d8" opacity="0.52"/><circle cx="416" cy="120" r="2.20" fill="#fff8d8" opacity="0.60"/><circle cx="495" cy="233" r="2.65" fill="#fff8d8" opacity="0.68"/><circle cx="574" cy="346" r="1.30" fill="#fff8d8" opacity="0.36"/><circle cx="653" cy="459" r="1.75" fill="#fff8d8" opacity="0.44"/><circle cx="64" cy="572" r="2.20" fill="#fff8d8" opacity="0.52"/><circle cx="143" cy="685" r="2.65" fill="#fff8d8" opacity="0.60"/><circle cx="222" cy="78" r="1.30" fill="#fff8d8" opacity="0.68"/><circle cx="301" cy="191" r="1.75" fill="#fff8d8" opacity="0.36"/><circle cx="380" cy="304" r="2.20" fill="#fff8d8" opacity="0.44"/><circle cx="459" cy="417" r="2.65" fill="#fff8d8" opacity="0.52"/><circle cx="538" cy="530" r="1.30" fill="#fff8d8" opacity="0.60"/><circle cx="617" cy="643" r="1.75" fill="#fff8d8" opacity="0.68"/><circle cx="696" cy="756" r="2.20" fill="#fff8d8" opacity="0.36"/><circle cx="107" cy="149" r="2.65" fill="#fff8d8" opacity="0.44"/></g>
+    <g opacity="0.38" fill="none" stroke="#55d4c0" stroke-width="2">
+      <path d="M84 202 L162 148 L238 214 L328 146 L430 228 L536 164 L658 232"/>
+      <path d="M82 794 C204 724 286 806 424 748 C548 696 630 742 718 698"/>
+    </g>
+    <g transform="translate(376 512)">
+      <ellipse cx="0" cy="404" rx="244" ry="48" fill="#000000" opacity="0.46" filter="url(#blur)"/>
+      <path d="M-166 236 C-204 330 -222 444 -238 614 L238 614 C218 440 202 326 164 236 C98 276 -92 276 -166 236 Z" fill="url(#costume)"/>
+      <path d="M-100 270 C-36 314 46 314 106 270 L140 614 L-136 614 Z" fill="#111821" opacity="0.68"/>
+      <path d="M-138 360 L-52 292 L0 378 L58 292 L150 364" fill="none" stroke="#55d4c0" stroke-width="13" stroke-linecap="round" opacity="0.86"/>
+      <path d="M-204 250 C-146 304 -78 322 0 322 C78 322 154 302 204 250" fill="none" stroke="#a8fff2" stroke-width="5" opacity="0.65"/>
+      <circle cx="-130" cy="250" r="24" fill="#55d4c0" opacity="0.28"/>
+      <circle cx="132" cy="250" r="24" fill="#55d4c0" opacity="0.28"/>
+      <path d="M-134 -86 C-174 14 -172 124 -146 230 C-90 254 -24 260 40 246 C106 232 152 190 170 114 C194 14 152 -98 52 -128 C-36 -154 -104 -136 -134 -86 Z" fill="#14292c"/>
+      <path d="M-104 -52 C-138 46 -126 166 -72 230 C-22 270 64 258 110 206 C162 144 156 30 114 -54 C56 -18 0 -22 -104 -52 Z" fill="#f0bd9f"/>
+      <path d="M-134 -68 C-96 -160 36 -184 108 -92 C154 -34 160 34 136 100 C94 54 56 20 -14 4 C-58 -6 -92 -28 -134 -68 Z" fill="#14292c"/>
+      <path d="M-146 -30 C-210 74 -190 184 -142 260 C-118 174 -112 82 -70 8 Z" fill="#14292c"/>
+      <path d="M130 -42 C202 58 188 178 134 258 C128 162 102 78 62 10 Z" fill="#14292c"/>
+      <path d="M-110 76 C-78 60 -48 60 -20 78" fill="none" stroke="#291e20" stroke-width="8" stroke-linecap="round"/>
+      <path d="M28 78 C58 60 90 60 116 76" fill="none" stroke="#291e20" stroke-width="8" stroke-linecap="round"/>
+      <ellipse cx="-62" cy="98" rx="13" ry="18" fill="#55d4c0"/>
+      <ellipse cx="72" cy="98" rx="13" ry="18" fill="#55d4c0"/>
+      <circle cx="-58" cy="92" r="4" fill="#ffffff"/>
+      <circle cx="76" cy="92" r="4" fill="#ffffff"/>
+      <path d="M0 98 C-6 128 -8 146 6 158" fill="none" stroke="#d29c85" stroke-width="5" stroke-linecap="round"/>
+      <path d="M-42 190 C-8 212 30 210 58 188" fill="none" stroke="#9e5262" stroke-width="7" stroke-linecap="round"/>
+      <path d="M-94 224 C-66 272 82 276 112 222 C72 246 -46 248 -94 224 Z" fill="#f6d1b7" opacity="0.56"/>
+      <path d="M-204 168 C-232 266 -238 364 -224 490" fill="none" stroke="#55d4c0" stroke-width="7" opacity="0.28"/>
+      <path d="M214 166 C246 266 250 364 232 490" fill="none" stroke="#55d4c0" stroke-width="7" opacity="0.28"/>
+      <g transform="scale(-1 1) translate(132 -10)" stroke="#55d4c0" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)" fill="#a8fff2" fill-opacity="0.1" stroke-width="7"><path d="M70 -126 L6 -20 L56 -20 L24 94 L116 -44 L66 -44 Z"/></g>
+      <rect x="-276" y="-248" width="552" height="792" rx="36" fill="url(#foil)" opacity="0.14" transform="rotate(-14)"/>
+    </g>
+    <g transform="translate(54 884)">
+      <rect width="660" height="74" rx="18" fill="#070a0d" opacity="0.56"/>
+      <text x="28" y="47" font-family="Segoe UI, Arial, sans-serif" font-size="36" font-weight="900" fill="#fff8d8">Tomoe</text>
+      <text x="548" y="47" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="32" font-weight="900" fill="#55d4c0">R</text>
+    </g>
+  </svg>

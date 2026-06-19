@@ -1,0 +1,11 @@
+Use case: stylized-concept
+Asset type: production key art for an original Steam PC anime card-gacha game, intended for in-game home screen and store capsules
+Primary request: create beautiful original anime game key art for Starlit Covenant, no existing IP, no logos and no text
+Scene/backdrop: a moonlit fantasy observatory balcony above a glowing neon night market, a broken star tower in the far distance, constellation lines in the sky, floating collectible cards and small magical star fragments
+Subject: three adult anime heroines with distinct readable silhouettes: center heroine is a calm white-haired star curator holding a glowing blank card, left heroine is a confident blue-black-haired sword duelist, right heroine is a warm red-haired engineer-mage with tiny star drones; all are original characters
+Style/medium: premium 2D anime illustration, clean linework, painterly rendering, high-detail faces, polished game key art, Steam capsule quality, not photorealistic
+Composition/framing: wide cinematic 16:9 landscape, waist-up trio, characters centered but with usable negative space at top and edges for UI cropping, strong foreground/midground/background separation
+Lighting/mood: luminous starlight and city glow, hopeful dramatic adventure mood, teal and gold magical highlights
+Color palette: midnight navy base balanced with teal, gold, white, small violet accents; not monochrome and not beige-dominated
+Constraints: adult-coded characters, tasteful teen-friendly outfits, no sexualized pose, no cleavage focus, no blood, no horror, no animals, no wires, no text, no logo, no watermark, no fake letters, no UI
+Avoid: photorealism, messy hands, distorted faces, cropped heads, childlike proportions, chibi style, overexposed white background

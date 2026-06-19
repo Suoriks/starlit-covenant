@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="Starlit Covenant key art">
+  <defs>
+    <linearGradient id="sky" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#10252b"/>
+      <stop offset="0.46" stop-color="#161922"/>
+      <stop offset="1" stop-color="#2a1820"/>
+    </linearGradient>
+    <radialGradient id="moon" cx="0.56" cy="0.22" r="0.28">
+      <stop offset="0" stop-color="#f9f3d4" stop-opacity="0.9"/>
+      <stop offset="0.35" stop-color="#8fcbd5" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#8fcbd5" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" x2="1">
+      <stop offset="0" stop-color="#d9b45f"/>
+      <stop offset="1" stop-color="#fff0af"/>
+    </linearGradient>
+    <filter id="soft">
+      <feGaussianBlur stdDeviation="6"/>
+    </filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <rect width="1600" height="900" fill="url(#moon)"/>
+  <g opacity="0.58">
+    <path d="M0 620 C180 578 344 604 520 560 C710 512 860 468 1040 520 C1240 578 1385 548 1600 502 L1600 900 L0 900 Z" fill="#0d1116"/>
+    <path d="M0 700 C260 642 380 686 604 632 C822 580 990 618 1184 650 C1338 676 1450 658 1600 622 L1600 900 L0 900 Z" fill="#11171c"/>
+  </g>
+  <g opacity="0.78" stroke="#d9b45f" stroke-width="2" fill="none">
+    <path d="M290 170 L386 118 L458 190 L552 136 L654 210 L760 150 L890 196 L1008 128 L1132 220"/>
+    <path d="M1070 246 L1168 300 L1248 260 L1360 324"/>
+    <path d="M420 302 L540 360 L660 308 L760 392 L884 344"/>
+  </g>
+  <g fill="#fff8d9">
+    <circle cx="290" cy="170" r="4"/>
+    <circle cx="386" cy="118" r="5"/>
+    <circle cx="458" cy="190" r="4"/>
+    <circle cx="552" cy="136" r="5"/>
+    <circle cx="654" cy="210" r="4"/>
+    <circle cx="760" cy="150" r="5"/>
+    <circle cx="890" cy="196" r="5"/>
+    <circle cx="1008" cy="128" r="5"/>
+    <circle cx="1132" cy="220" r="4"/>
+    <circle cx="1168" cy="300" r="4"/>
+    <circle cx="1360" cy="324" r="5"/>
+  </g>
+  <g transform="translate(790 494)">
+    <ellipse cx="0" cy="238" rx="370" ry="58" fill="#06080b" opacity="0.45" filter="url(#soft)"/>
+    <g transform="translate(-210 20)">
+      <path d="M60 106 C20 168 10 300 0 412 L148 412 C138 286 128 170 92 106 Z" fill="#17232a"/>
+      <circle cx="74" cy="60" r="54" fill="#d9b45f"/>
+      <path d="M28 62 C18 15 52 -16 86 4 C124 2 148 36 124 78 C92 58 62 58 28 62 Z" fill="#2a1820"/>
+      <path d="M30 150 C86 176 122 150 142 118" stroke="#fff0af" stroke-width="8" fill="none"/>
+      <path d="M70 180 L42 384" stroke="url(#gold)" stroke-width="10"/>
+    </g>
+    <g transform="translate(-20 -8)">
+      <path d="M78 120 C30 194 18 318 0 440 L176 440 C158 320 146 198 98 120 Z" fill="#111a24"/>
+      <circle cx="88" cy="64" r="60" fill="#f0f4ff"/>
+      <path d="M24 72 C34 2 108 -28 144 32 C164 70 142 108 114 124 C108 88 76 76 24 72 Z" fill="#131923"/>
+      <path d="M82 170 L26 426" stroke="#8fcbd5" stroke-width="12"/>
+      <path d="M100 170 L164 430" stroke="#d9b45f" stroke-width="8"/>
+    </g>
+    <g transform="translate(182 38)">
+      <path d="M48 100 C10 160 0 284 -10 396 L134 396 C126 278 112 164 84 100 Z" fill="#24171a"/>
+      <circle cx="68" cy="54" r="52" fill="#ffb3a4"/>
+      <path d="M20 58 C10 8 46 -20 88 0 C128 22 114 74 98 96 C80 70 52 62 20 58 Z" fill="#e75b42"/>
+      <path d="M24 160 C54 184 98 180 126 136" stroke="#e75b42" stroke-width="10" fill="none"/>
+      <path d="M70 168 L72 388" stroke="#fff0af" stroke-width="8"/>
+    </g>
+  </g>
+  <g opacity="0.4">
+    <rect x="158" y="548" width="96" height="150" rx="8" fill="#1e2a31"/>
+    <rect x="1226" y="510" width="118" height="204" rx="8" fill="#231b21"/>
+    <rect x="1358" y="566" width="86" height="138" rx="8" fill="#17232a"/>
+    <path d="M120 738 C420 682 680 702 936 750 C1152 790 1344 780 1530 724" stroke="#55d4c0" stroke-opacity="0.4" stroke-width="4" fill="none"/>
+  </g>
+</svg>

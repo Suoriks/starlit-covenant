@@ -1,0 +1,60 @@
+{
+  "name": "starlit-covenant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PC-first collectible card gacha prototype set in Astrea.",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5174 --strictPort",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "vitest run",
+    "assets:build": "node scripts/generate-summon-chamber.cjs && node scripts/generate-store-assets.cjs && node scripts/generate-card-assets.cjs",
+    "screenshots:capture": "node scripts/capture-store-screenshots.cjs",
+    "bot:playtest": "node scripts/user-mode-playtest-bot.cjs",
+    "bot:playtest:strict": "node -e \"process.env.STARLIT_BOT_STRICT='1'; require('./scripts/user-mode-playtest-bot.cjs')\"",
+    "critic:user": "node scripts/user-aligned-critic.cjs",
+    "electron:smoke": "node scripts/smoke-packaged-electron.cjs",
+    "electron:dev": "concurrently -k \"npm:dev\" \"wait-on http://127.0.0.1:5174 && electron .\"",
+    "electron:pack": "npm run assets:build && npm run build && node scripts/package-electron-dir.cjs",
+    "electron:builder:pack": "npm run assets:build && npm run build && electron-builder --dir",
+    "electron:dist": "npm run assets:build && npm run build && electron-builder"
+  },
+  "dependencies": {
+    "@vitejs/plugin-react": "^5.1.1",
+    "lucide-react": "^0.468.0",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.2.6",
+    "@types/react-dom": "^19.2.3",
+    "concurrently": "^10.0.3",
+    "electron": "^39.2.7",
+    "electron-builder": "^26.0.12",
+    "jsdom": "^27.2.0",
+    "playwright": "^1.61.0",
+    "sharp": "^0.35.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.16",
+    "vitest": "^4.0.16",
+    "wait-on": "^9.0.3"
+  },
+  "build": {
+    "appId": "space.suoriks.starlitcovenant",
+    "productName": "Starlit Covenant",
+    "directories": {
+      "output": "dist-electron"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis"
+    }
+  }
+}

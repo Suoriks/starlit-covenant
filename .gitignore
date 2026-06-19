@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-electron/
+dist-electron-candidate/
+test-results/
+.vite/
+*.log
+*.local

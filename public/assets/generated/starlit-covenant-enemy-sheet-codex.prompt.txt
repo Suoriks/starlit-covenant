@@ -1,0 +1,9 @@
+Use case: stylized-concept
+Asset type: game enemy portrait sheet for Starlit Covenant combat UI
+Primary request: create a high quality anime fantasy card battler enemy sheet with 8 distinct original rift enemies arranged in a clean 4 columns by 2 rows grid, one enemy per cell.
+Scene/backdrop: dark magical observatory rift backgrounds with subtle constellation sigils, each cell separated by clear margins.
+Subject: 1 street duelist phantom, 2 scout drone construct, 3 haunted porcelain doll, 4 neon ninja shadow, 5 archive stone golem, 6 mirror witch apparition, 7 comet flame boss sister, 8 void ether queen boss. Non-gory, safe fantasy enemies, no copyrighted characters.
+Style/medium: polished anime game concept art, collectible card battler enemy portraits, painterly digital art, dramatic silhouettes.
+Composition/framing: exact 4 by 2 grid, each enemy centered, bust or full upper-body readable at small UI size, generous padding, no overlaps between cells.
+Lighting/mood: cinematic moonlit rim light, teal/gold/crimson/violet accents, premium Steam capsule quality.
+Constraints: no text, no numbers, no labels, no logo, no watermark, no gore, no nudity, no existing IP, original designs only.

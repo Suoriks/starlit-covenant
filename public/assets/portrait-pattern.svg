@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 320" role="img" aria-label="Card portrait pattern">
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1">
+      <stop offset="0" stop-color="#17232a"/>
+      <stop offset="0.52" stop-color="#231b21"/>
+      <stop offset="1" stop-color="#101317"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="320" fill="url(#bg)"/>
+  <g opacity="0.46" fill="none" stroke="#d9b45f">
+    <path d="M40 86 L106 48 L164 96 L230 54 L312 112 L390 66 L448 118"/>
+    <path d="M30 218 C120 182 182 238 274 198 C346 166 386 204 456 174"/>
+    <path d="M80 284 L150 226 L232 282 L312 224 L416 286"/>
+  </g>
+  <g fill="#fff7cf" opacity="0.82">
+    <circle cx="40" cy="86" r="3"/>
+    <circle cx="106" cy="48" r="4"/>
+    <circle cx="164" cy="96" r="3"/>
+    <circle cx="230" cy="54" r="4"/>
+    <circle cx="312" cy="112" r="3"/>
+    <circle cx="390" cy="66" r="4"/>
+    <circle cx="448" cy="118" r="3"/>
+  </g>
+</svg>
