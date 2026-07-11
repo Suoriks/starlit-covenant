@@ -464,6 +464,34 @@ export interface CombatCard {
   instanceId: string;
   cardId: string;
   tempCost?: number;
+  passiveCostReduction?: number;
+}
+
+export interface CombatPassiveEffects {
+  criticalCardFocus: number;
+  bossWeakBonus: number;
+  shieldCardInterval: number;
+  shieldCounterCharges: number;
+  counterDamage: number;
+  cardChainDrawThreshold: number;
+  overhealShield: number;
+  eliteBurnBonus: number;
+  firstAttackDamage: number;
+  firstExhaustEnergy: number;
+  firstCardCostReduction: number;
+  firstBurnWeak: number;
+  firstBlockBonus: number;
+}
+
+export interface CombatPassiveState {
+  rosterApplied: boolean;
+  activeHeroineIds: string[];
+  triggeredHeroineIds: string[];
+  cardsPlayed: number;
+  blockCardsPlayed: number;
+  counterCharges: number;
+  irisAdaptation?: Archetype;
+  effects: CombatPassiveEffects;
 }
 
 export interface CombatState {
@@ -482,9 +510,17 @@ export interface CombatState {
   exhausted: CombatCard[];
   playerFocus: number;
   playerFortify: number;
+  playerWeak: number;
+  playerBurn: number;
   enemyWeak: number;
   enemyBurn: number;
   nextTurnEnergyPenalty: number;
+  energyPenaltyAppliedThisTurn: number;
+  pendingEnergyPenaltySourceIds: string[];
+  appliedEnergyPenaltySourceIds: string[];
+  shuffleSeed: number;
+  reshuffleCount: number;
+  passives: CombatPassiveState;
   bossPhaseId?: ActTwoMiniBossPhaseId | ActThreeBossPhaseId | ActFourBossPhaseId;
   bossPhaseTriggeredIds?: Array<ActTwoMiniBossPhaseId | ActThreeBossPhaseId | ActFourBossPhaseId>;
   phase: "player" | "won" | "lost";

@@ -3,41 +3,59 @@
   "version": "0.1.1",
   "private": true,
   "description": "PC-first collectible card gacha prototype set in Astrea.",
+  "author": "Suoriks",
   "type": "module",
   "main": "electron/main.cjs",
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0",
+    "npm": ">=10"
+  },
+  "packageManager": "npm@11.6.2",
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 5174 --strictPort",
-    "build": "tsc && vite build",
+    "dev": "npm run assets:optimize && vite --host 127.0.0.1 --port 5174 --strictPort",
+    "build": "tsc && npm run assets:optimize && vite build && npm run build:budget",
+    "build:budget": "node scripts/check-build-budget.cjs",
+    "i18n:check": "node scripts/check-i18n-coverage.cjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "check": "npm run typecheck && npm run lint && npm run i18n:check && npm run test:coverage && npm run build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
-    "assets:build": "node scripts/generate-summon-chamber.cjs && node scripts/generate-store-assets.cjs && node scripts/generate-card-assets.cjs",
+    "test:coverage": "vitest run --coverage",
+    "assets:build": "node scripts/generate-summon-chamber.cjs && node scripts/generate-store-assets.cjs && node scripts/generate-card-assets.cjs && npm run assets:optimize",
+    "assets:optimize": "node scripts/optimize-runtime-assets.cjs",
     "screenshots:capture": "node scripts/capture-store-screenshots.cjs",
     "bot:playtest": "node scripts/user-mode-playtest-bot.cjs",
     "bot:playtest:strict": "node -e \"process.env.STARLIT_BOT_STRICT='1'; require('./scripts/user-mode-playtest-bot.cjs')\"",
     "critic:user": "node scripts/user-aligned-critic.cjs",
     "electron:smoke": "node scripts/smoke-packaged-electron.cjs",
     "electron:dev": "concurrently -k \"npm:dev\" \"wait-on http://127.0.0.1:5174 && electron .\"",
-    "electron:pack": "npm run assets:build && npm run build && node scripts/package-electron-dir.cjs",
-    "electron:builder:pack": "npm run assets:build && npm run build && electron-builder --dir",
+    "electron:pack": "npm run assets:build && npm run build && electron-builder --dir",
+    "electron:builder:pack": "npm run electron:pack",
     "electron:dist": "npm run assets:build && npm run build && electron-builder"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "^5.1.1",
     "lucide-react": "^0.468.0",
     "react": "^19.2.7",
     "react-dom": "^19.2.7"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@testing-library/react": "^16.3.0",
     "@types/react": "^19.2.6",
     "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
+    "@vitest/coverage-v8": "^4.1.10",
     "concurrently": "^10.0.3",
     "electron": "^39.2.7",
     "electron-builder": "^26.0.12",
+    "eslint": "^10.7.0",
+    "globals": "^17.7.0",
     "jsdom": "^27.2.0",
     "playwright": "^1.61.0",
     "sharp": "^0.35.1",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.63.0",
     "vite": "^8.0.16",
     "vitest": "^4.0.16",
     "wait-on": "^9.0.3"
@@ -54,7 +72,8 @@
       "package.json"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "store_assets/export/shortcut_icon.png"
     }
   }
 }

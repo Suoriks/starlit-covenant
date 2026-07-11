@@ -1,4 +1,6 @@
 import { createCombat, getCardCost, getEnemy } from "./combat";
+import { applyRosterBonuses } from "./rosterCombat";
+import { applyBossPhaseEnergyPenalty } from "./bossPhase";
 import type {
   AccountState,
   ActTwoContract,
@@ -29,10 +31,13 @@ export function createActTwoCombat(contract: ActTwoContract, account: AccountSta
   const prepared = prepChoice ? applyActTwoPrepChoice(tuned, prepChoice) : tuned;
   const routed = applyActTwoRouteEventEffects(prepared, account.actTwoRouteEventLedger, contract.id);
 
-  return applyActTwoStartOfTurn(contract, {
-    ...routed,
-    log: [`Act II: ${contract.title}.`, ...routed.log].slice(-8)
-  });
+  return applyRosterBonuses(
+    applyActTwoStartOfTurn(contract, {
+      ...routed,
+      log: [`Act II: ${contract.title}.`, ...routed.log].slice(-8)
+    }),
+    account
+  );
 }
 
 export function applyActTwoPrepChoice(state: CombatState, prepChoice: ActTwoPrepChoice): CombatState {
@@ -170,12 +175,15 @@ export function summarizeActTwoRouteEventEffects(ledger: ActTwoRouteEventSelecti
 export function createActTwoMiniBossCombat(miniBoss: ActTwoMiniBossDefinition, account: AccountState): CombatState {
   const base = createCombat(miniBoss.enemyId, account.deck, account.campaignIndex + account.completedActTwoContracts.length + 37);
   const prepared = applyActTwoRouteEventEffects(applyActTwoRouteConsequences(base, account.actTwoPrepLedger), account.actTwoRouteEventLedger, miniBoss.id);
-  return {
-    ...prepared,
-    bossPhaseId: "opening",
-    bossPhaseTriggeredIds: ["opening"],
-    log: [`Фаза Арбитра: ${miniBoss.phaseRules[0]?.title ?? "Открытие маршрута"}.`, `Act II финал: ${miniBoss.title}.`, ...prepared.log].slice(-8)
-  };
+  return applyRosterBonuses(
+    {
+      ...prepared,
+      bossPhaseId: "opening",
+      bossPhaseTriggeredIds: ["opening"],
+      log: [`Фаза Арбитра: ${miniBoss.phaseRules[0]?.title ?? "Открытие маршрута"}.`, `Act II финал: ${miniBoss.title}.`, ...prepared.log].slice(-8)
+    },
+    account
+  );
 }
 
 export function applyActTwoRouteConsequences(state: CombatState, ledger: ActTwoPrepSelection[]): CombatState {
@@ -277,6 +285,9 @@ export function applyActTwoMiniBossPhaseRules(miniBoss: ActTwoMiniBossDefinition
   if (previous.enemyId !== miniBoss.enemyId || next.enemyId !== miniBoss.enemyId) {
     return next;
   }
+  if (next.phase === "lost" || next.playerHp <= 0) {
+    return next;
+  }
 
   const enemy = getEnemy(miniBoss.enemyId);
   const seededPhases = (next.bossPhaseTriggeredIds ?? previous.bossPhaseTriggeredIds ?? ["opening"]).filter(isActTwoMiniBossPhaseId);
@@ -289,16 +300,15 @@ export function applyActTwoMiniBossPhaseRules(miniBoss: ActTwoMiniBossDefinition
 
   for (const rule of crossedRules) {
     triggered.add(rule.id);
-    tuned = {
+    tuned = applyBossPhaseEnergyPenalty(previous, {
       ...tuned,
       phase: tuned.phase === "won" ? "player" : tuned.phase,
       enemyHp: tuned.phase === "won" ? Math.max(1, tuned.enemyHp) : tuned.enemyHp,
       enemyShield: tuned.enemyShield + rule.shield,
-      nextTurnEnergyPenalty: Math.max(tuned.nextTurnEnergyPenalty, rule.energyPenalty),
       bossPhaseId: rule.id,
       bossPhaseTriggeredIds: Array.from(triggered),
       log: [...tuned.log, `Фаза Арбитра: ${rule.title}. ${rule.effect}`].slice(-8)
-    };
+    }, rule.energyPenalty, rule.id);
   }
 
   return crossedRules.length > 0 ? tuned : next;
@@ -322,7 +332,11 @@ export function applyActTwoAfterEndTurn(contract: ActTwoContract | null, previou
     };
   }
 
-  return applyActTwoStartOfTurn(contract, tuned);
+  // At the new split turn boundary the enemy has not acted and the following
+  // hand has not been drawn yet. Time-tax belongs to the newly opened turn and
+  // is therefore applied only by the legacy post-enemy path (or explicitly by
+  // the caller after resolveEnemyTurn()).
+  return next.turn > previous.turn ? applyActTwoStartOfTurn(contract, tuned) : tuned;
 }
 
 export function applyActTwoStartOfTurn(contract: ActTwoContract, state: CombatState): CombatState {
@@ -336,7 +350,7 @@ export function applyActTwoStartOfTurn(contract: ActTwoContract, state: CombatSt
       index === 0
         ? {
             ...card,
-            tempCost: getCardCost(card) + 1
+            tempCost: getCardCost(card) + 1 + (card.passiveCostReduction ?? 0)
           }
         : card
     ),

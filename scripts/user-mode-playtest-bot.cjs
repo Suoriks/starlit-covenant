@@ -17,6 +17,7 @@ const headless = process.env.STARLIT_BOT_HEADLESS !== "0";
 const minDelayMs = Number(process.env.STARLIT_BOT_MIN_DELAY_MS || 90);
 const maxDelayMs = Number(process.env.STARLIT_BOT_MAX_DELAY_MS || 360);
 const strictMode = process.env.STARLIT_BOT_STRICT === "1";
+const staleStepLimit = Math.max(1, Number(process.env.STARLIT_BOT_STALE_LIMIT) || 8);
 const requiredActTwoContracts = Math.max(1, Number(process.env.STARLIT_BOT_ACT2_REQUIRED || 3));
 const requiredActThreeDives = Math.max(1, Number(process.env.STARLIT_BOT_ACT3_REQUIRED || 3));
 const requiredActFourNodes = Math.max(1, Number(process.env.STARLIT_BOT_ACT4_REQUIRED || 2));
@@ -26,6 +27,7 @@ const rng = mulberry32(seed);
 const summary = {
   seed,
   strictMode,
+  staleStepLimit,
   target: exePath ? "electron" : "browser",
   targetUrl: exePath ? null : targetUrl,
   exePath: exePath || null,
@@ -180,13 +182,14 @@ const summary = {
   minEnemyHp: null,
   lastState: null,
   fatal: null,
+  browserErrors: [],
   warnings: [],
   verdict: null
 };
 
 async function main() {
   await fs.mkdir(outDir, { recursive: true });
-  await log("run_start", { seed, maxSteps, resetAtStart, targetUrl, exePath: exePath || null });
+  await log("run_start", { seed, maxSteps, resetAtStart, staleStepLimit, targetUrl, exePath: exePath || null });
 
   let app;
   let browser;
@@ -195,28 +198,38 @@ async function main() {
     if (exePath) {
       app = await electron.launch({ executablePath: path.resolve(root, exePath), timeout: 25_000 });
       page = await app.firstWindow({ timeout: 25_000 });
+      attachBrowserErrorListeners(page);
     } else {
       browser = await chromium.launch({ headless });
       page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+      attachBrowserErrorListeners(page);
       await page.goto(targetUrl, { waitUntil: "networkidle", timeout: 25_000 });
     }
-
-    page.on("console", (message) => {
-      if (message.type() === "error") {
-        void log("browser_console_error", { text: message.text(), location: message.location() });
-      }
-    });
-    page.on("pageerror", (error) => {
-      void log("browser_page_error", { message: error.message });
-    });
 
     await waitForPlayableApp(page);
     await captureHealthScreenshot(page, "start.png", "start");
 
     if (resetAtStart) {
-      await maybeClickButton(page, "Сброс", "reset save through UI");
+      await clickLocator(page, page.locator(".reset-button").first(), "open reset save control through UI", 0, {
+        text: "reset-button",
+        kind: "button"
+      });
+      await sleep(randInt(120, 220));
+      const resetConfirmation = page.locator(".reset-confirm-modal .danger-action").first();
+      if (await resetConfirmation.isVisible().catch(() => false)) {
+        await clickLocator(page, resetConfirmation, "confirm reset save through UI", 0, {
+          text: "reset-confirm",
+          kind: "button"
+        });
+      }
       await sleep(randInt(300, 650));
     }
+
+    const russianUiSelected = await maybeClickButton(page, /^RU$/i, "normalize playtest selectors to the Russian UI");
+    if (!russianUiSelected) {
+      throw new Error("Could not select the Russian UI required by the playtest selectors.");
+    }
+    await sleep(randInt(180, 320));
 
     const capturedMilestones = new Set();
     let staleCount = 0;
@@ -231,10 +244,11 @@ async function main() {
       const signature = stateSignature(state);
       staleCount = signature === previousSignature ? staleCount + 1 : 0;
       previousSignature = signature;
-      if (staleCount >= 18) {
-        summary.warnings.push(`State repeated ${staleCount} times around step ${step}.`);
+      if (staleCount >= staleStepLimit) {
+        const message = `State repeated ${staleCount} times around step ${step}; aborting a stalled playtest.`;
+        summary.warnings.push(message);
         await captureHealthScreenshot(page, `stale-${step}.png`, "stale_state");
-        staleCount = 0;
+        throw new Error(message);
       }
 
       const decision = chooseAction(state, step);
@@ -278,6 +292,30 @@ async function main() {
       await browser.close().catch(() => undefined);
     }
   }
+}
+
+function attachBrowserErrorListeners(page) {
+  page.on("console", (message) => {
+    if (message.type() !== "error") {
+      return;
+    }
+    const entry = {
+      kind: "console",
+      text: message.text(),
+      location: message.location()
+    };
+    if (summary.browserErrors.length < 20) {
+      summary.browserErrors.push(entry);
+    }
+    void log("browser_console_error", entry);
+  });
+  page.on("pageerror", (error) => {
+    const entry = { kind: "pageerror", text: error.message };
+    if (summary.browserErrors.length < 20) {
+      summary.browserErrors.push(entry);
+    }
+    void log("browser_page_error", entry);
+  });
 }
 
 async function waitForPlayableApp(page) {
@@ -337,6 +375,7 @@ async function collectState(page) {
         _actFourNode: button.closest(".act-four-node"),
         _actFourBossPanel: button.closest(".act-four-boss-panel"),
         _operationCard: button.closest(".operation-card"),
+        _rewardCard: button.closest(".reward-card"),
         _summonRollCount: button.getAttribute("data-summon-roll"),
         index,
         domIndex,
@@ -346,7 +385,7 @@ async function collectState(page) {
         rect: rectOf(button),
         inViewport: inViewport(button)
       }))
-      .map(({ _element, _contract, _prepChoice, _routeEventChoice, _routeEventPanel, _actThreeRouteEventChoice, _actThreeRouteEventPanel, _actThreeNode, _actThreeBossPanel, _actFourNode, _actFourBossPanel, _operationCard, _summonRollCount, ...entry }) => {
+      .map(({ _element, _contract, _prepChoice, _routeEventChoice, _routeEventPanel, _actThreeRouteEventChoice, _actThreeRouteEventPanel, _actThreeNode, _actThreeBossPanel, _actFourNode, _actFourBossPanel, _operationCard, _rewardCard, _summonRollCount, ...entry }) => {
         const topElement = document.elementFromPoint(entry.rect.centerX, entry.rect.centerY);
         return {
           ...entry,
@@ -441,6 +480,12 @@ async function collectState(page) {
                 score: Number(_operationCard.getAttribute("data-operation-score") ?? 0) || 0,
                 firstClear: _operationCard.getAttribute("data-first-clear") === "true",
                 text: _operationCard.textContent.replace(/\s+/g, " ").trim().slice(0, 1000)
+              }
+            : null,
+          rewardCard: _rewardCard
+            ? {
+                rarity: ["UR", "SSR", "SR", "R"].find((rarity) => _rewardCard.classList.contains(rarity)) ?? "",
+                text: _rewardCard.textContent.replace(/\s+/g, " ").trim()
               }
             : null,
           summonRollCount: Number(_summonRollCount ?? 0) || 0,
@@ -1170,6 +1215,11 @@ function chooseAction(state, step) {
     summary.tabsVisited.push(state.activeTab);
   }
 
+  const ruButton = buttons.find((button) => /^RU$/i.test(button.text));
+  if (ruButton && !ruButton.className.split(/\s+/).includes("active")) {
+    return { kind: "buttonExactIndex", buttonIndex: ruButton.index, reason: "restore Russian UI required by deterministic selectors" };
+  }
+
   if (
     summary.campaignCompletionSeen &&
     contractCoverageCount(summary.actTwoContractsResolvedIds) >= requiredActTwoContracts &&
@@ -1462,7 +1512,7 @@ function chooseAction(state, step) {
     return { kind: "button", text: "Кампания", reason: "return to campaign progression" };
   }
   if (state.rewardVisible) {
-    const rewardButtons = buttons.filter((button) => /UR|SSR|SR|R|Забрать/.test(button.text));
+    const rewardButtons = buttons.filter((button) => button.rewardCard || /^Забрать$/i.test(button.text));
     const reward = weightedPick(
       rewardButtons.map((button) => ({
         item: button,
@@ -1507,7 +1557,7 @@ function chooseAction(state, step) {
     }
   }
   if (state.eventVisible) {
-    const reward = buttons.find((button) => /UR|SSR|SR|R/.test(button.text));
+    const reward = buttons.find((button) => button.rewardCard);
     if (reward) {
       return { kind: "buttonExactIndex", buttonIndex: reward.index, reason: "resolve event by choosing a visible card reward" };
     }
@@ -1516,7 +1566,9 @@ function chooseAction(state, step) {
     }
   }
   if (state.confrontationVisible) {
-    const primary = buttons.find((button) => /Войти|сердце|башн|спаса|Держим|Начать/.test(button.text));
+    const primary =
+      buttons.find((button) => button.className.split(/\s+/).includes("primary-action")) ??
+      buttons.find((button) => /Войти|сердце|башн|спаса|Держим|Начать|Прорваться|снять защит/.test(button.text));
     if (primary) {
       return { kind: "buttonExactIndex", buttonIndex: primary.index, reason: "start boss confrontation from visible choice" };
     }
@@ -1534,7 +1586,12 @@ function chooseAction(state, step) {
     return { kind: "button", text: "Открыть", reason: "follow tutorial prompt when no stronger action is visible" };
   }
   if (buttons.length > 0) {
-    const safe = buttons.filter((button) => !/Поддержать|preview|Лимит|Сброс/.test(button.text));
+    const safe = buttons.filter(
+      (button) =>
+        !button.className.split(/\s+/).includes("nav-button") &&
+        !/^(?:RU|EN)$/i.test(button.text) &&
+        !/Поддержать|preview|Лимит|Сброс/.test(button.text)
+    );
     const picked = safe.length > 0 ? safe[Math.floor(rng() * safe.length)] : buttons[Math.floor(rng() * buttons.length)];
     return { kind: "buttonExactIndex", buttonIndex: picked.index, reason: "explore available visible action" };
   }
@@ -1808,10 +1865,12 @@ function contractCoverageCount(ids) {
   return new Set(Array.isArray(ids) ? ids.filter(Boolean) : []).size;
 }
 
-async function maybeClickButton(page, text, reason) {
-  const locator = page.getByRole("button", { name: new RegExp(escapeRegExp(text)) }).first();
-  const clicked = await clickLocator(page, locator, reason, 0, { text, kind: "button" }).catch(async () => {
-    await log("optional_action_missing", { text, reason });
+async function maybeClickButton(page, textOrPattern, reason) {
+  const name = textOrPattern instanceof RegExp ? textOrPattern : new RegExp(escapeRegExp(textOrPattern));
+  const targetText = textOrPattern instanceof RegExp ? textOrPattern.source : textOrPattern;
+  const locator = page.getByRole("button", { name }).first();
+  const clicked = await clickLocator(page, locator, reason, 0, { text: targetText, kind: "button" }).catch(async () => {
+    await log("optional_action_missing", { text: targetText, reason });
     return false;
   });
   return Boolean(clicked);
@@ -2840,6 +2899,9 @@ function buildVerdict() {
   const notes = [];
   if (summary.fatal) {
     blockers.push("Fatal runtime error or blank/playability failure.");
+  }
+  if (summary.browserErrors.length > 0) {
+    blockers.push(`Renderer emitted ${summary.browserErrors.length} console/page error(s).`);
   }
   if (summary.actions === 0) {
     blockers.push("Bot performed no user actions.");

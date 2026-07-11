@@ -3,6 +3,8 @@ dist/
 dist-electron/
 dist-electron-candidate/
 test-results/
+coverage/
+public/assets/**/*.webp
 .vite/
 *.log
 *.local

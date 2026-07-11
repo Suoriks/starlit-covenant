@@ -132,9 +132,13 @@
 Build checklist:
 
 - Игра запускается через Steam client, не только из IDE.
-- Текущий локальный путь упаковки: `npm run electron:pack`, результат `dist-electron/win-unpacked/Starlit Covenant.exe`.
+- Перед созданием кандидата выполняется `npm run check`: TypeScript, ESLint, пороги покрытия Vitest и production build. GitHub Actions запускает тот же gate на `main` и pull request, но не заменяет проверку Windows-пакета.
+- Текущий локальный путь упаковки использует Electron Builder: `npm run electron:pack` создает directory build `dist-electron/win-unpacked/Starlit Covenant.exe`; `npm run electron:dist` запускает настроенный Windows NSIS target. Установщик и чистая установка все еще должны быть проверены отдельно перед Steam submission.
+- После каждого кандидата выполняется `npm run electron:smoke`: тест запускает именно упакованный `.exe`, проверяет корневой UI и пути ассетов и сохраняет диагностический скриншот.
 - Корректно работает чистая установка без локальных dev-файлов.
-- Сейвы пишутся в выбранное место и не зависят от абсолютных путей разработчика.
+- Renderer запускается с `contextIsolation`, Chromium sandbox и `webSecurity`; Node integration и `<webview>` отключены, popup/off-origin navigation запрещены, а `index.html` задает Content Security Policy. Эти настройки нужно сохранять при добавлении Steam SDK или внешних ссылок.
+- Сейв хранится локально в versioned schema v2, мигрирует legacy-v1 данные и нормализует поврежденные поля; в настройках есть ручной JSON import/export и отменяемый reset с отдельной резервной копией. Это не реализация Steam Cloud: конфликт двух машин и лимиты облачного файла остаются отдельной проверкой.
+- Runtime-арт упаковывается как WebP; PNG-мастера остаются в исходном asset pipeline и не должны попадать в `dist/assets/`. Проверять отсутствие битых WebP-путей вместе с packaged smoke.
 - Offline поведение определено: что доступно без сервера, что показывает понятную ошибку.
 - Версия билда видна в настройках или debug-safe углу меню.
 - Crash/reporting не отправляет персональные данные без согласия и privacy policy.

@@ -1,4 +1,7 @@
 import { createCombat, getEnemy } from "./combat";
+import { applyRosterBonuses } from "./rosterCombat";
+import { applyBossPhaseEnergyPenalty } from "./bossPhase";
+import { applyEnergyPenalty } from "./energyPenalty";
 import type {
   AccountState,
   ActThreeBossDefinition,
@@ -22,17 +25,20 @@ export const ACT_THREE_BOSS_SHIELD_BREAK = 10;
 
 export function createActThreeDiveCombat(dive: ActThreeDive, account: AccountState): CombatState {
   const base = createCombat(dive.enemyId, account.deck, account.campaignIndex + account.completedActThreeDives.length + 73);
-  return {
-    ...base,
-    maxEnergy: base.maxEnergy + 1,
-    energy: base.energy + 1,
-    shield: base.shield + ACT_THREE_STARTING_SHIELD,
-    log: [
-      `Act III: ${dive.title}.`,
-      `${dive.combatRule.title}: стартовый купол дает +${ACT_THREE_STARTING_SHIELD} щита и +1 энергию.`,
-      ...base.log
-    ].slice(-8)
-  };
+  return applyRosterBonuses(
+    {
+      ...base,
+      maxEnergy: base.maxEnergy + 1,
+      energy: base.energy + 1,
+      shield: base.shield + ACT_THREE_STARTING_SHIELD,
+      log: [
+        `Act III: ${dive.title}.`,
+        `${dive.combatRule.title}: стартовый купол дает +${ACT_THREE_STARTING_SHIELD} щита и +1 энергию.`,
+        ...base.log
+      ].slice(-8)
+    },
+    account
+  );
 }
 
 export function getActThreeReward(dive: ActThreeDive): RewardBundle {
@@ -78,11 +84,14 @@ export function createActThreeBossCombat(boss: ActThreeBossDefinition, account: 
     };
   }
 
-  return tuned;
+  return applyRosterBonuses(tuned, account);
 }
 
 export function applyActThreeBossPhaseRules(boss: ActThreeBossDefinition, previous: CombatState, next: CombatState): CombatState {
   if (previous.enemyId !== boss.enemyId || next.enemyId !== boss.enemyId) {
+    return next;
+  }
+  if (next.phase === "lost" || next.playerHp <= 0) {
     return next;
   }
 
@@ -100,16 +109,15 @@ export function applyActThreeBossPhaseRules(boss: ActThreeBossDefinition, previo
     const phaseInterruptedVictory = tuned.phase === "won";
     const prePhaseHp = phaseInterruptedVictory ? Math.max(1, tuned.enemyHp) : tuned.enemyHp;
     const enemyHp = Math.max(0, prePhaseHp - (rule.selfDamage ?? 0));
-    tuned = {
+    tuned = applyBossPhaseEnergyPenalty(previous, {
       ...tuned,
       phase: enemyHp <= 0 ? "won" : phaseInterruptedVictory ? "player" : tuned.phase,
       enemyHp,
       enemyShield: tuned.enemyShield + rule.shield,
-      nextTurnEnergyPenalty: Math.max(tuned.nextTurnEnergyPenalty, rule.energyPenalty),
       bossPhaseId: rule.id,
       bossPhaseTriggeredIds: Array.from(triggered),
       log: [...tuned.log, `Фаза Сердца: ${rule.title}. ${rule.effect}`].slice(-8)
-    };
+    }, rule.energyPenalty, rule.id);
   }
 
   return crossedRules.length > 0 ? tuned : next;
@@ -177,11 +185,10 @@ export function applyActThreeAfterEndTurn(dive: ActThreeDive | null, previous: C
     }
 
     if (previous.playerFocus <= 0) {
-      return {
+      return applyEnergyPenalty(previous, {
         ...next,
-        energy: Math.max(1, next.energy - 1),
         log: [...next.log, "Эхо Фокуса: пустой резонанс срывает 1 энергию следующего хода."].slice(-8)
-      };
+      }, 1, `act3-focus-echo:${previous.enemyId}:${previous.turn}`);
     }
   }
 

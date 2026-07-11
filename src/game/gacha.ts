@@ -89,6 +89,9 @@ export function createInitialAccount(): AccountState {
 }
 
 export function canAffordRoll(account: AccountState, count: number): boolean {
+  if (!Number.isSafeInteger(count) || count <= 0) {
+    return false;
+  }
   const paidByTickets = Math.min(account.tickets, count);
   const crystalCost = (count - paidByTickets) * ROLL_COST;
   return account.crystals >= crystalCost;
@@ -99,6 +102,9 @@ export function rollMany(
   count: number,
   random: RandomSource = Math.random
 ): { account: AccountState; results: PullResult[] } {
+  if (!Number.isSafeInteger(count) || count <= 0) {
+    return { account, results: [] };
+  }
   if (!canAffordRoll(account, count)) {
     return { account, results: [] };
   }

@@ -4,9 +4,11 @@ const sharp = require("sharp");
 const { _electron: electron } = require("playwright");
 
 const root = path.resolve(__dirname, "..");
+const packageMetadata = require(path.join(root, "package.json"));
+const productName = packageMetadata.build?.productName || packageMetadata.productName || packageMetadata.name;
 const exePath = process.env.STARLIT_EXE_PATH
   ? path.resolve(root, process.env.STARLIT_EXE_PATH)
-  : path.join(root, "dist-electron", "win-unpacked", "Starlit Covenant.exe");
+  : path.join(root, "dist-electron", "win-unpacked", `${productName}.exe`);
 const screenshotPath = path.join(root, "test-results", "packaged-electron-smoke.png");
 
 async function main() {
@@ -15,6 +17,7 @@ async function main() {
 
   const app = await electron.launch({ executablePath: exePath, timeout: 20_000 });
   const pageErrors = [];
+  const sectionsVisited = [];
   try {
     const page = await app.firstWindow({ timeout: 20_000 });
     page.on("console", (message) => {
@@ -23,6 +26,10 @@ async function main() {
       }
     });
     page.on("pageerror", (error) => pageErrors.push(error.message));
+    page.on("requestfailed", (request) => pageErrors.push(`Request failed: ${request.url()} (${request.failure()?.errorText})`));
+    page.on("response", (response) => {
+      if (response.status() >= 400) pageErrors.push(`HTTP ${response.status()}: ${response.url()}`);
+    });
 
     await page.waitForLoadState("domcontentloaded", { timeout: 15_000 });
     await page.waitForSelector(".app-shell", { timeout: 15_000 });
@@ -46,8 +53,26 @@ async function main() {
     if (badImageSources.length > 0) {
       throw new Error(`Packaged app still contains broken absolute asset URLs: ${badImageSources.join(", ")}`);
     }
+
+    const featureScreens = [
+      { label: "Призыв", selector: ".summon-layout" },
+      { label: "Коллекция", selector: ".collection-layout" },
+      { label: "Архив", selector: ".archive-layout" },
+      { label: "Магазин", selector: ".shop-layout" }
+    ];
+    for (const screen of featureScreens) {
+      await page.locator(".nav-button", { hasText: screen.label }).click();
+      await page.waitForSelector(screen.selector, { state: "visible", timeout: 15_000 });
+      const visibleImageCount = await assertVisibleImagesLoaded(page, screen.label);
+      sectionsVisited.push({ ...screen, visibleImageCount });
+    }
+
+    await page.locator(".nav-button", { hasText: "Кампания" }).click();
+    await page.waitForSelector(".campaign-layout", { state: "visible", timeout: 15_000 });
+    await assertVisibleImagesLoaded(page, "Кампания");
+
     if (pageErrors.length > 0) {
-      throw new Error(`Renderer console/page errors: ${pageErrors.join(" | ")}`);
+      throw new Error(`Renderer/resource errors: ${pageErrors.join(" | ")}`);
     }
 
     await page.screenshot({ path: screenshotPath });
@@ -66,6 +91,7 @@ async function main() {
           screenshot: screenshotPath,
           url: page.url(),
           rootChildCount,
+          sectionsVisited,
           textSample: rootText.slice(0, 120),
           pixelStats
         },
@@ -76,6 +102,54 @@ async function main() {
   } finally {
     await app.close().catch(() => undefined);
   }
+}
+
+async function assertVisibleImagesLoaded(page, sectionLabel) {
+  await page.waitForFunction(() => {
+    const visible = [...document.images].filter((image) => {
+      const rect = image.getBoundingClientRect();
+      const style = getComputedStyle(image);
+      return (
+        rect.width > 0 &&
+        rect.height > 0 &&
+        rect.bottom > 0 &&
+        rect.right > 0 &&
+        rect.top < innerHeight &&
+        rect.left < innerWidth &&
+        style.display !== "none" &&
+        style.visibility !== "hidden"
+      );
+    });
+    return visible.every((image) => image.complete && image.naturalWidth > 0);
+  }, undefined, { timeout: 15_000 }).catch(() => undefined);
+
+  const imageState = await page.locator("img").evaluateAll((images) =>
+    images
+      .map((image) => {
+        const rect = image.getBoundingClientRect();
+        const style = getComputedStyle(image);
+        return {
+          src: image.src,
+          visible:
+            rect.width > 0 &&
+            rect.height > 0 &&
+            rect.bottom > 0 &&
+            rect.right > 0 &&
+            rect.top < innerHeight &&
+            rect.left < innerWidth &&
+            style.display !== "none" &&
+            style.visibility !== "hidden",
+          complete: image.complete,
+          naturalWidth: image.naturalWidth
+        };
+      })
+      .filter((image) => image.visible)
+  );
+  const broken = imageState.filter((image) => !image.complete || image.naturalWidth <= 0);
+  if (broken.length > 0) {
+    throw new Error(`${sectionLabel} contains broken visible images: ${broken.map((image) => image.src).join(", ")}`);
+  }
+  return imageState.length;
 }
 
 async function analyzeScreenshot(filePath) {

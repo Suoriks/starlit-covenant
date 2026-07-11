@@ -1,5 +1,18 @@
 # Development Log
 
+## 2026-07-11 reliability and architecture pass
+
+- Split the initial UI further: Summon, Collection, Archive, Shop and the rates dialog now load as feature chunks with their own CSS; shared heroine-card, meter, currency and dialog-focus helpers are reusable modules.
+- Replaced post-render DOM mutation localization with render-time translation, added curated semantic overrides and runtime matching for evaluated combat-log templates, and made missing offline RU/EN entries fail `npm run check`.
+- Added schema-v2 save validation, legacy migration and normalization, import/export, reset backup/undo, storage error reporting and a protected recovery quarantine. Invalid, unrelated or future-version saves now block autosave until an explicit import or fresh start.
+- Fixed combat turn ordering so player end-turn/zone effects resolve before the enemy intent. Adopted an explicit loss-first simultaneous-lethal policy and prevented Elisa counters after lethal incoming damage.
+- Made independent energy taxes additive and source-aware, including boss phases crossed together and enemy-intent taxes, while capping the opened turn at one usable energy and deduplicating each source.
+- Activated all twelve owned-heroine combat passives plus bounded level/trust/copy roster bonuses and exposed their effects in combat state, UI and logs.
+- Converted 47 runtime PNG masters to 4.09 MiB of WebP derivatives (94% smaller); production omits runtime PNG copies and enforces per-chunk, eager-graph and total-distribution budgets.
+- Hardened Electron with context isolation, sandboxing, web security, popup/navigation denial and production-only CSP origins. Packaged smoke now visits every lazy feature and verifies visible images.
+- Expanded regression/integration coverage for save corruption/future schemas, reset/import state, dynamic English logs, accessibility bypass, combat order, phase penalties, passives and packaged asset paths.
+- Final evidence: `npm run check` passed with 123 tests and the coverage gate; strict seed `20260711` passed in `test-results/final-strict-bot-pass-20260711-20260711-194802` after 745 actions and 23 battles with zero renderer errors, retries, missing art, offscreen hands or obscured actions. Electron directory packaging, lazy-screen/image smoke and the NSIS target `dist-electron/Starlit Covenant Setup 0.1.1.exe` all passed on the final build.
+
 ## Process rules
 
 - Keep game code split into logical modules instead of growing a single UI file indefinitely.
@@ -25,6 +38,21 @@ Pause and present the result to the user only when every criterion is at least 7
 Scores below 7/10 must be converted into concrete backlog items before the next implementation cycle.
 
 ## Implemented
+
+### 2026-07-11 reliability and release-hardening pass
+
+- Replaced raw account persistence with save schema v2: a versioned envelope, legacy-v1 migration, normalization of numeric ranges and known IDs, recovery metadata, and explicit storage/quota error results.
+- Added Settings-screen JSON import/export, recovery/error status messaging, reset confirmation, a separate persistent pre-reset backup, and an undo flow that can restore the previous account after relaunch.
+- Connected account progression to campaign combat through `createAccountCombat()`: every owned heroine activates her roster passive, while accumulated levels, trust and copies provide capped starting HP, shield, focus and energy bonuses.
+- Implemented the twelve current heroine passives as deterministic combat rules, including one-shot triggers, Elisa counter charges, Mira chain draw, Vesta elite Burn bonus and Iris adaptation to the rarest roster archetype.
+- Moved RU/EN translation to React render time through the Vite/Babel transform and pure localization helpers. Dynamic content and accessible attributes now follow the selected language without a DOM `MutationObserver`, and `<html lang>` is synchronized with the account setting.
+- Expanded comfort settings so effect intensity, procedural music volume and text speed affect runtime behavior; retained saved SFX, reduced-motion and high-contrast controls and added the system `prefers-reduced-motion` fallback.
+- Added modal focus entry/trapping, Escape close and focus restoration for reset/rates dialogs, plus navigation/language state attributes for assistive technology.
+- Added project quality commands (`typecheck`, `lint`, `test:coverage`, `check`), V8 coverage thresholds for `src/game/**`, and a read-only GitHub Actions workflow that runs `npm ci` and `npm run check` on `main` pushes and pull requests.
+- Replaced the packaging wrapper as the primary route with Electron Builder: directory packaging uses `npm run electron:pack`, distributable creation uses `npm run electron:dist`, and packaged UI verification remains in `npm run electron:smoke`.
+- Hardened the Electron renderer boundary with context isolation, sandboxing and web security, disabled Node integration, `<webview>`, popup creation and off-origin navigation, and added an application Content Security Policy.
+- Added deterministic PNG-to-WebP runtime optimization. Logical asset references resolve to WebP, development/build refresh stale derivatives, and production output removes duplicated runtime PNG copies while keeping PNG masters and Steam exports.
+- Continued UI modularization by extracting Archive and Shop feature screens and loading them through `React.lazy`/`Suspense`; save management is also isolated from the main app component.
 
 - React/Vite/Electron prototype with campaign, combat, gacha, collection, deckbuilder, missions, operations, season pass, shop preview, settings, generated key art, heroine portraits, and enemy portraits.
 - Persistent card library and deckbuilder with min/max deck limits, owned-copy enforcement, reward-card auto-slotting, and regression tests.
@@ -140,7 +168,7 @@ Remaining quality targets from the critic:
 
 ## Near-Term Plan
 
-- Modularize `App.tsx`: extract presentational helpers, settings screen, header/resource strip, then larger screens.
+- Continue modularizing the remaining campaign and account screens after the extracted lazy-loaded Archive and Shop features; move their feature-specific styles out of the shared stylesheet where practical.
 - Continue improving the product slice: boss phase-specific animation, additional Act II/III branch content as real fights, true full-pose heroine art, and deeper long-term progression.
-- Keep running `npm test`, `npm run build`, browser smoke checks, `npm run screenshots:capture`, and `npm run electron:pack` after meaningful changes.
+- Keep `npm run check`, browser/strict-bot smoke checks, `npm run screenshots:capture`, and `npm run electron:pack` in the verification path after meaningful changes.
 - Treat `npm run electron:smoke` as mandatory before any critic/user-facing build handoff; screenshot-only critique is not enough for playability.

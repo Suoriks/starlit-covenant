@@ -1,7 +1,28 @@
 const { app, BrowserWindow } = require("electron");
 const path = require("node:path");
+const { pathToFileURL } = require("node:url");
 
 const isDev = process.env.VITE_DEV_SERVER_URL || !app.isPackaged;
+const devServerUrl = process.env.VITE_DEV_SERVER_URL || "http://127.0.0.1:5174";
+const productionEntry = path.join(__dirname, "../dist/index.html");
+
+function isAllowedNavigation(targetUrl) {
+  try {
+    const target = new URL(targetUrl);
+    if (isDev) {
+      return target.origin === new URL(devServerUrl).origin;
+    }
+    const productionUrl = new URL(pathToFileURL(productionEntry).href);
+    return (
+      target.protocol === productionUrl.protocol &&
+      target.host === productionUrl.host &&
+      target.pathname === productionUrl.pathname &&
+      target.search === ""
+    );
+  } catch {
+    return false;
+  }
+}
 
 function createWindow() {
   const window = new BrowserWindow({
@@ -13,14 +34,26 @@ function createWindow() {
     title: "Starlit Covenant",
     webPreferences: {
       contextIsolation: true,
-      nodeIntegration: false
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      devTools: Boolean(isDev)
+    }
+  });
+
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event, targetUrl) => {
+    if (!isAllowedNavigation(targetUrl)) {
+      event.preventDefault();
     }
   });
 
   if (isDev) {
-    window.loadURL(process.env.VITE_DEV_SERVER_URL || "http://127.0.0.1:5174");
+    window.loadURL(devServerUrl);
   } else {
-    window.loadFile(path.join(__dirname, "../dist/index.html"));
+    window.loadFile(productionEntry);
   }
 }
 

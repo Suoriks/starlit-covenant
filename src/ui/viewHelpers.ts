@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { EnemyIntent, RewardBundle } from "../game/types";
+import type { Archetype, CardDefinition, EnemyIntent, RewardBundle } from "../game/types";
 import { assetPath } from "./assets";
 
 export function formatReward(reward: RewardBundle): string {
@@ -56,4 +56,35 @@ export function accentStyle(color: string): CSSProperties {
 
 export function heroinePortraitSrc(heroineId: string): string {
   return assetPath(`assets/heroines/${heroineId}.png`);
+}
+
+export const cardTypeLabels: Record<CardDefinition["type"], string> = {
+  attack: "Атака",
+  skill: "Навык",
+  ultimate: "Ультимейт"
+};
+
+export const archetypeLabels: Record<Archetype, string> = {
+  Burst: "Мощный удар",
+  Control: "Контроль",
+  Tempo: "Темп",
+  Barrier: "Защита",
+  Summon: "Призыв",
+  Combo: "Комбо"
+};
+
+export function cardArtSrc(card: CardDefinition): string {
+  if (card.art) {
+    return assetPath(card.art);
+  }
+  if (card.heroineId) {
+    return heroinePortraitSrc(card.heroineId);
+  }
+  if (card.type === "attack") {
+    return assetPath("assets/generated/starlit-covenant-enemy-sheet-codex.png");
+  }
+  if (card.id === "barrier" || card.id === "guard_stance" || card.id === "respite") {
+    return assetPath("assets/portrait-pattern.png");
+  }
+  return assetPath("assets/generated/starlit-covenant-key-art-codex.png");
 }

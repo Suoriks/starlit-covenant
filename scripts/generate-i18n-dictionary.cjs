@@ -4,6 +4,7 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const sourceRoot = path.join(root, "src");
 const outFile = path.join(sourceRoot, "i18n", "ruEnDictionary.generated.ts");
+const overridesFile = path.join(sourceRoot, "i18n", "ruEnOverrides.ts");
 const cyrillicPattern = /[А-Яа-яЁё]/;
 
 const extractionPatterns = [
@@ -30,7 +31,11 @@ const manualEntries = {
 
 async function main() {
   const strings = collectRuntimeStrings();
-  const dictionary = { ...manualEntries };
+  // Keep reviewed translations stable across regenerations. The generator only
+  // calls the optional translation service for newly introduced Russian copy.
+  const existing = readExportedObject(outFile);
+  const overrides = readExportedObject(overridesFile);
+  const dictionary = { ...manualEntries, ...existing, ...overrides };
   const toTranslate = [...strings].filter((entry) => cyrillicPattern.test(entry) && !dictionary[entry]);
   const batches = makeBatches(toTranslate, 1200);
 
@@ -46,6 +51,24 @@ async function main() {
   process.stdout.write("\n");
   writeDictionary(dictionary);
   console.log(`Wrote ${Object.keys(dictionary).length} entries -> ${path.relative(root, outFile)}`);
+}
+
+function readExportedObject(file) {
+  if (!fs.existsSync(file)) return {};
+  const source = fs.readFileSync(file, "utf8");
+  const assignment = source.indexOf("=");
+  if (assignment < 0) return {};
+  const expression = source
+    .slice(assignment + 1)
+    .trim()
+    .replace(/\s+as const;?\s*$/, "")
+    .replace(/;\s*$/, "");
+  try {
+    // These are trusted, committed project files rather than user input.
+    return Function(`"use strict"; return (${expression});`)();
+  } catch (error) {
+    throw new Error(`Cannot read existing translations from ${path.relative(root, file)}: ${error.message}`, { cause: error });
+  }
 }
 
 function collectRuntimeStrings() {

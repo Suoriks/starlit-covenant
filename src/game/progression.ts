@@ -283,9 +283,7 @@ export function completeActTwoContract(
     completedActTwoContracts: [...rewarded.completedActTwoContracts, contract.id],
     actTwoPrepLedger: ledgerEntry ? [...rewarded.actTwoPrepLedger.filter((entry) => entry.contractId !== contract.id), ledgerEntry] : rewarded.actTwoPrepLedger,
     stats: {
-      ...rewarded.stats,
-      eventsResolved: rewarded.stats.eventsResolved + 1,
-      cardsAdded: rewarded.stats.cardsAdded + (cardId ? 1 : 0)
+      ...combatVictoryStats(rewarded.stats, Boolean(cardId))
     }
   };
 }
@@ -350,10 +348,7 @@ export function completeActTwoMiniBoss(account: AccountState, miniBoss: ActTwoMi
     ...rewarded,
     actTwoMiniBossDefeated: true,
     stats: {
-      ...rewarded.stats,
-      bossesDefeated: rewarded.stats.bossesDefeated + 1,
-      eventsResolved: rewarded.stats.eventsResolved + 1,
-      cardsAdded: rewarded.stats.cardsAdded + (cardId ? 1 : 0)
+      ...combatVictoryStats(rewarded.stats, Boolean(cardId), true)
     }
   };
 }
@@ -374,10 +369,7 @@ export function completeActThreeDive(account: AccountState, dive: ActThreeDive, 
     ...rewarded,
     completedActThreeDives: [...rewarded.completedActThreeDives, dive.id],
     stats: {
-      ...rewarded.stats,
-      battlesWon: rewarded.stats.battlesWon + 1,
-      eventsResolved: rewarded.stats.eventsResolved + 1,
-      cardsAdded: rewarded.stats.cardsAdded + (cardId ? 1 : 0)
+      ...combatVictoryStats(rewarded.stats, Boolean(cardId))
     }
   };
 }
@@ -432,10 +424,7 @@ export function completeActThreeBoss(account: AccountState, boss: ActThreeBossDe
     ...rewarded,
     actThreeBossDefeated: true,
     stats: {
-      ...rewarded.stats,
-      bossesDefeated: rewarded.stats.bossesDefeated + 1,
-      eventsResolved: rewarded.stats.eventsResolved + 1,
-      cardsAdded: rewarded.stats.cardsAdded + (cardId ? 1 : 0)
+      ...combatVictoryStats(rewarded.stats, Boolean(cardId), true)
     }
   };
 }
@@ -456,10 +445,7 @@ export function completeActFourNode(account: AccountState, node: ActFourNode, ca
     ...rewarded,
     completedActFourNodes: [...rewarded.completedActFourNodes, node.id],
     stats: {
-      ...rewarded.stats,
-      battlesWon: rewarded.stats.battlesWon + 1,
-      eventsResolved: rewarded.stats.eventsResolved + 1,
-      cardsAdded: rewarded.stats.cardsAdded + (cardId ? 1 : 0)
+      ...combatVictoryStats(rewarded.stats, Boolean(cardId))
     }
   };
 }
@@ -480,11 +466,18 @@ export function completeActFourBoss(account: AccountState, boss: ActFourBossDefi
     ...rewarded,
     actFourBossDefeated: true,
     stats: {
-      ...rewarded.stats,
-      bossesDefeated: rewarded.stats.bossesDefeated + 1,
-      eventsResolved: rewarded.stats.eventsResolved + 1,
-      cardsAdded: rewarded.stats.cardsAdded + (cardId ? 1 : 0)
+      ...combatVictoryStats(rewarded.stats, Boolean(cardId), true)
     }
+  };
+}
+
+function combatVictoryStats(stats: AccountStats, cardAdded: boolean, boss = false): AccountStats {
+  return {
+    ...stats,
+    battlesWon: stats.battlesWon + 1,
+    bossesDefeated: stats.bossesDefeated + (boss ? 1 : 0),
+    eventsResolved: stats.eventsResolved + 1,
+    cardsAdded: stats.cardsAdded + (cardAdded ? 1 : 0)
   };
 }
 

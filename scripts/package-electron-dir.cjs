@@ -2,11 +2,13 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "..");
+const packageMetadata = require(path.join(root, "package.json"));
 const electronDist = path.join(root, "node_modules", "electron", "dist");
 const packageRoot = path.resolve(root, process.env.STARLIT_PACKAGE_ROOT || "dist-electron");
 const outDir = path.join(packageRoot, "win-unpacked");
 const appDir = path.join(outDir, "resources", "app");
-const productExe = "Starlit Covenant.exe";
+const productName = packageMetadata.build?.productName || packageMetadata.productName || packageMetadata.name;
+const productExe = `${productName}.exe`;
 
 async function main() {
   await assertExists(path.join(root, "dist", "index.html"), "Run npm run build before packaging.");
@@ -24,9 +26,12 @@ async function main() {
     path.join(appDir, "package.json"),
     JSON.stringify(
       {
-        name: "starlit-covenant",
-        version: "0.1.0",
-        main: "electron/main.cjs"
+        name: packageMetadata.name,
+        productName,
+        version: packageMetadata.version,
+        description: packageMetadata.description,
+        author: packageMetadata.author,
+        main: packageMetadata.main || "electron/main.cjs"
       },
       null,
       2

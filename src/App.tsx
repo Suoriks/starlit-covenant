@@ -1,15 +1,11 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Archive,
   CalendarCheck,
   CheckCircle2,
   Gift,
-  History,
   HeartPulse,
-  Info,
   Layers,
-  Minus,
-  Plus,
   RotateCcw,
   ScrollText,
   Settings,
@@ -26,12 +22,15 @@ import {
   type LucideIcon
 } from "lucide-react";
 import { Header } from "./components/Header";
+import { CurrencyGuide } from "./components/CurrencyGuide";
+import { Meter } from "./components/Meter";
+import { SaveManagementPanel, SaveStatusBanner } from "./components/SaveManagement";
 import { SettingsView } from "./components/SettingsView";
 import { actFourBoss, actFourNodes } from "./data/actFour";
 import { actThreeBoss, actThreeDives, actThreeRouteEvent } from "./data/actThree";
 import { actTwoContracts, actTwoMiniBoss, actTwoPrepChoices, actTwoRouteEvents } from "./data/actTwo";
-import { campaignNodes, cards, dailyLoginRewards, dailyQuestDefinitions, heroines, operationDefinitions, questDefinitions, rarityOrder, seasonPassMilestones, shopProducts, storyChapters } from "./data/gameData";
-import { campaignRoadmap, currencyGuide, tutorialSteps, worldBriefing, type TutorialTabId } from "./data/onboarding";
+import { campaignNodes, cards, dailyLoginRewards, dailyQuestDefinitions, heroines, operationDefinitions, questDefinitions, seasonPassMilestones } from "./data/gameData";
+import { campaignRoadmap, tutorialSteps, worldBriefing, type TutorialTabId } from "./data/onboarding";
 import {
   ACT_THREE_FOCUS_ECHO_DAMAGE,
   ACT_THREE_FOCUS_THRESHOLD,
@@ -63,26 +62,24 @@ import {
 import {
   applyActTwoAfterEndTurn,
   applyActTwoMiniBossPhaseRules,
+  applyActTwoStartOfTurn,
   createActTwoCombat,
   createActTwoMiniBossCombat,
   getActTwoReward,
   summarizeActTwoRouteConsequences,
   summarizeActTwoRouteEventEffects
 } from "./game/actTwoCombat";
-import { createCombat, endTurn, getCard, getCardCost, getEnemy, getIntent, playCard } from "./game/combat";
+import { finishPlayerTurn, getCard, getCardCost, getEnemy, getIntent, playCard, resolveEnemyTurn } from "./game/combat";
 import { summarizeCombatMoment, type CombatMoment } from "./game/combatPresentation";
-import { analyzeDeck } from "./game/deckAnalysis";
-import { canAffordRoll, getDisplayedRates, rollMany, ROLL_COST } from "./game/gacha";
+import { rollMany, ROLL_COST } from "./game/gacha";
 import {
   addCardToDeck,
   awardCardToLibrary,
   awardReward,
   canClaimDailyLogin,
   canClaimDailyQuest,
-  canAddCardToDeck,
   canClaimQuest,
   canClaimSeasonReward,
-  canRemoveCardFromDeck,
   canResolveActThreeRouteEvent,
   canStartActFourBoss,
   canStartActFourNode,
@@ -93,7 +90,6 @@ import {
   canStartActTwoMiniBoss,
   claimDailyLogin,
   claimDailyQuest,
-  canUpgradeHero,
   claimQuest,
   claimSeasonReward,
   completeActTwoContract,
@@ -106,8 +102,6 @@ import {
   completeOperation,
   currentDailyLoginReward,
   dailyQuestProgress,
-  DECK_MAX_SIZE,
-  DECK_MIN_SIZE,
   enableSeasonPremiumPreview,
   heroUpgradeCost,
   isOperationUnlocked,
@@ -123,10 +117,13 @@ import {
   seasonPassProgress,
   upgradeHero
 } from "./game/progression";
-import { loadAccount, resetAccount, saveAccount } from "./game/save";
-import { syncDomLanguage } from "./i18n/domTranslation";
+import { backupAccountBeforeReset, clearResetBackup, importAccount, loadAccountWithStatus, loadResetBackup, resetAccount, saveAccount, type SaveAccountError, type SaveRecoveryMetadata } from "./game/save";
+import { createAccountCombat } from "./game/rosterCombat";
+import { useDialogFocus } from "./hooks/useDialogFocus";
+import { setI18nLanguage, syncDocumentLanguage } from "./i18n/domTranslation";
+import { ambientStars, floatingCards, floatingCardStyle, particleStyle } from "./ui/ambientEffects";
 import { assetPath, cssAssetUrl } from "./ui/assets";
-import { accentStyle, formatIntent, formatReward, heroinePortraitSrc, metricLabel } from "./ui/viewHelpers";
+import { accentStyle, archetypeLabels, cardArtSrc, cardTypeLabels, formatIntent, formatReward, heroinePortraitSrc, metricLabel } from "./ui/viewHelpers";
 import type {
   AccountState,
   ActThreeDive,
@@ -138,15 +135,12 @@ import type {
   ActTwoMiniBossDefinition,
   ActTwoPrepChoice,
   ActTwoRouteEvent,
-  ActTwoRouteEventChoice,
-  Archetype,
   CampaignNode,
   CardDefinition,
   CombatState,
   OperationHistoryEntry,
   OperationDefinition,
   PullResult,
-  Rarity,
   RewardBundle,
   SeasonPassMilestone,
   SeasonRewardTrack,
@@ -154,6 +148,12 @@ import type {
   AppLanguage,
   UserSettings
 } from "./game/types";
+
+const ArchiveView = lazy(() => import("./features/archive/ArchiveView"));
+const CollectionView = lazy(() => import("./features/collection/CollectionView"));
+const RatesModal = lazy(() => import("./features/summon/RatesModal"));
+const ShopView = lazy(() => import("./features/shop/ShopView"));
+const SummonView = lazy(() => import("./features/summon/SummonView"));
 
 type TabId = TutorialTabId;
 type BattleOrigin =
@@ -217,79 +217,26 @@ const rewardPool = [
   "golden_barrier"
 ];
 
-const rarityLabels: Record<Rarity, string> = {
-  R: "R",
-  SR: "SR",
-  SSR: "SSR",
-  UR: "UR"
-};
-
-const rarityWeight: Record<Rarity, number> = {
-  R: 0,
-  SR: 1,
-  SSR: 2,
-  UR: 3
-};
-
-const summonRevealSteps = ["Канал открыт", "Редкость проявлена", "Контракт принят"];
-
-const cardTypeLabels: Record<CardDefinition["type"], string> = {
-  attack: "Атака",
-  skill: "Навык",
-  ultimate: "Ультимейт"
-};
-
-const archetypeLabels: Record<Archetype, string> = {
-  Burst: "Мощный удар",
-  Control: "Контроль",
-  Tempo: "Темп",
-  Barrier: "Защита",
-  Summon: "Призыв",
-  Combo: "Комбо"
-};
-
+// Production values are consumed by CSS chunks in dist/assets/, so their
+// relative URLs step back before entering the runtime assets directory.
+const stylesheetAssetBase = import.meta.env.PROD ? "../" : "./";
 const appAssetVars = {
-  "--asset-key-art": cssAssetUrl("assets/key-art.png"),
-  "--asset-portrait-pattern": cssAssetUrl("assets/portrait-pattern.png"),
-  "--asset-codex-key-art": cssAssetUrl("assets/generated/starlit-covenant-key-art-codex.png"),
-  "--asset-codex-enemy-sheet": cssAssetUrl("assets/generated/starlit-covenant-enemy-sheet-codex.png"),
-  "--asset-summon-chamber": cssAssetUrl("assets/generated/starlit-covenant-summon-chamber-codex.png"),
-  "--asset-comet-edge": cssAssetUrl("assets/generated/starlit-covenant-comet-edge-codex.png"),
-  "--asset-heroine-iris": cssAssetUrl("assets/heroines/iris.png"),
-  "--asset-heroine-mira": cssAssetUrl("assets/heroines/mira.png"),
-  "--asset-enemy-void-queen": cssAssetUrl("assets/enemies/void_queen.png")
+  "--asset-key-art": cssAssetUrl("assets/key-art.png", stylesheetAssetBase),
+  "--asset-portrait-pattern": cssAssetUrl("assets/portrait-pattern.png", stylesheetAssetBase),
+  "--asset-codex-key-art": cssAssetUrl("assets/generated/starlit-covenant-key-art-codex.png", stylesheetAssetBase),
+  "--asset-codex-enemy-sheet": cssAssetUrl("assets/generated/starlit-covenant-enemy-sheet-codex.png", stylesheetAssetBase),
+  "--asset-summon-chamber": cssAssetUrl("assets/generated/starlit-covenant-summon-chamber-codex.png", stylesheetAssetBase),
+  "--asset-comet-edge": cssAssetUrl("assets/generated/starlit-covenant-comet-edge-codex.png", stylesheetAssetBase),
+  "--asset-heroine-iris": cssAssetUrl("assets/heroines/iris.png", stylesheetAssetBase),
+  "--asset-heroine-mira": cssAssetUrl("assets/heroines/mira.png", stylesheetAssetBase),
+  "--asset-enemy-void-queen": cssAssetUrl("assets/enemies/void_queen.png", stylesheetAssetBase)
 } as CSSProperties;
 
-const ambientStars = Array.from({ length: 18 }, (_, index) => index);
-const floatingCards = Array.from({ length: 5 }, (_, index) => index);
-
-function particleStyle(index: number, xSeed: number, ySeed: number): CSSProperties {
-  return {
-    "--x": `${(index * xSeed + 9) % 96}%`,
-    "--y": `${(index * ySeed + 12) % 74}%`,
-    "--delay": `${index * -0.23}s`
-  } as CSSProperties;
-}
-
-function summonParticleStyle(index: number): CSSProperties {
-  return {
-    "--x": `${(index * 31 + 13) % 92}%`,
-    "--y": `${(index * 47 + 9) % 88}%`,
-    "--delay": `${index * -0.34}s`
-  } as CSSProperties;
-}
-
-function floatingCardStyle(index: number): CSSProperties {
-  return {
-    "--left": `${58 + index * 7}%`,
-    "--top": `${20 + index * 8}%`,
-    "--rotate": `${-18 + index * 9}deg`,
-    "--delay": `${index * -1.1}s`
-  } as CSSProperties;
-}
-
 function App() {
-  const [account, setAccount] = useState<AccountState>(() => refreshDailyState(loadAccount()));
+  const [initialLoad] = useState(() => loadAccountWithStatus());
+  const [account, setAccount] = useState<AccountState>(() => refreshDailyState(initialLoad.account));
+  setI18nLanguage(account.settings.language);
+  useAmbientMusic(account.settings.musicVolume);
   const [activeTab, setActiveTab] = useState<TabId>("campaign");
   const [battle, setBattle] = useState<CombatState | null>(null);
   const [battleOrigin, setBattleOrigin] = useState<BattleOrigin | null>(null);
@@ -304,14 +251,29 @@ function App() {
   const [lastPulls, setLastPulls] = useState<PullResult[]>([]);
   const [summonRevealId, setSummonRevealId] = useState(0);
   const [showRates, setShowRates] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [resetUndoAccount, setResetUndoAccount] = useState<AccountState | null>(() => loadResetBackup()?.account ?? null);
+  const [saveError, setSaveError] = useState<SaveAccountError | null>(null);
+  const [recoveryNotice, setRecoveryNotice] = useState<SaveRecoveryMetadata | null>(() =>
+    initialLoad.status === "fresh" || initialLoad.status === "loaded" ? null : initialLoad.recovery
+  );
+  const [saveWriteBlocked, setSaveWriteBlocked] = useState(() =>
+    initialLoad.recovery.reason === "invalid-json" ||
+    initialLoad.recovery.reason === "invalid-shape" ||
+    initialLoad.recovery.reason === "unsupported-version"
+  );
 
   useEffect(() => {
-    saveAccount(account);
-  }, [account]);
+    if (saveWriteBlocked) {
+      return;
+    }
+    const result = saveAccount(account);
+    setSaveError(result.ok ? null : result.error);
+  }, [account, saveWriteBlocked]);
 
   useEffect(() => {
-    return syncDomLanguage(document.querySelector(".app-shell"), account.settings.language);
-  }, [account.settings.language, activeTab, battle, account]);
+    syncDocumentLanguage(account.settings.language);
+  }, [account.settings.language]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -406,7 +368,7 @@ function App() {
     setRecentActFourNodeResult(null);
     setRecentActFourBossResult(false);
     setBattleOrigin({ kind: "campaign" });
-    setBattle(createCombat(currentEnemy.id, account.deck, account.campaignIndex + 1));
+    setBattle(createAccountCombat(currentEnemy.id, account, account.campaignIndex + 1));
   }
 
   function startActTwoContract(contractId: string) {
@@ -565,7 +527,8 @@ function App() {
     const actTwoPhasedBattle = activeActTwoMiniBoss ? applyActTwoMiniBossPhaseRules(activeActTwoMiniBoss, battle, playedBattle) : playedBattle;
     const actThreePhasedBattle = activeActThreeBoss ? applyActThreeBossPhaseRules(activeActThreeBoss, battle, actTwoPhasedBattle) : actTwoPhasedBattle;
     const nextBattle = activeActFourBoss ? applyActFourBossPhaseRules(activeActFourBoss, battle, actThreePhasedBattle) : actThreePhasedBattle;
-    if (nextBattle !== battle && nextBattle.hand.length < battle.hand.length) {
+    const cardWasPlayed = !playedBattle.hand.some((card) => card.instanceId === instanceId);
+    if (cardWasPlayed) {
       const nextMoment = summarizeCombatMoment(battle, nextBattle, instanceId, combatMoment?.chain ?? []);
       playSfx(account.settings, "card");
       advanceTutorial(2);
@@ -585,12 +548,15 @@ function App() {
     if (!battle) {
       return;
     }
-    const endedBattle = endTurn(battle);
-    const actTwoBattle = applyActTwoAfterEndTurn(activeActTwoContract, battle, endedBattle);
-    const actThreeDiveBattle = applyActThreeAfterEndTurn(activeActThreeDive, battle, actTwoBattle);
+    const playerEndedBattle = finishPlayerTurn(battle);
+    const actTwoBattle = applyActTwoAfterEndTurn(activeActTwoContract, battle, playerEndedBattle);
+    const actTwoBossBattle = activeActTwoMiniBoss ? applyActTwoMiniBossPhaseRules(activeActTwoMiniBoss, battle, actTwoBattle) : actTwoBattle;
+    const actThreeDiveBattle = applyActThreeAfterEndTurn(activeActThreeDive, battle, actTwoBossBattle);
     const actFourNodeBattle = applyActFourAfterEndTurn(activeActFourNode, battle, actThreeDiveBattle);
     const actThreeBossBattle = activeActThreeBoss ? applyActThreeBossPhaseRules(activeActThreeBoss, battle, actFourNodeBattle) : actFourNodeBattle;
-    const nextBattle = activeActFourBoss ? applyActFourBossPhaseRules(activeActFourBoss, battle, actThreeBossBattle) : actThreeBossBattle;
+    const actFourBossBattle = activeActFourBoss ? applyActFourBossPhaseRules(activeActFourBoss, battle, actThreeBossBattle) : actThreeBossBattle;
+    const enemyResolvedBattle = resolveEnemyTurn(actFourBossBattle);
+    const nextBattle = activeActTwoContract ? applyActTwoStartOfTurn(activeActTwoContract, enemyResolvedBattle) : enemyResolvedBattle;
     playSfx(account.settings, "tap");
     setCombatMoment(null);
     if (battle.phase !== "lost" && nextBattle.phase === "lost") {
@@ -862,23 +828,44 @@ function App() {
 
   function handlePreviewPurchase(product: ShopProduct) {
     playSfx(account.settings, "tap");
+    setAccount((previous) => {
+      const now = new Date();
+      const previewWindowStart = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+      const activeHistory = previous.purchasePreviewHistory.filter((entry) => Date.parse(entry.at) >= previewWindowStart);
+      return {
+        ...(product.type === "pass" ? enableSeasonPremiumPreview(previous) : previous),
+        purchasePreviewHistory: [
+          {
+            productId: product.id,
+            title: product.title,
+            priceUsd: product.priceUsd,
+            at: now.toISOString(),
+            mode: "preview" as const
+          },
+          ...activeHistory
+        ].slice(0, 12)
+      };
+    });
+  }
+
+  function handleClearPurchasePreviewHistory() {
     setAccount((previous) => ({
-      ...(product.type === "pass" ? enableSeasonPremiumPreview(previous) : previous),
-      purchasePreviewHistory: [
-        {
-          productId: product.id,
-          title: product.title,
-          priceUsd: product.priceUsd,
-          at: new Date().toISOString(),
-          mode: "preview" as const
-        },
-        ...previous.purchasePreviewHistory
-      ].slice(0, 12)
+      ...previous,
+      purchasePreviewHistory: []
     }));
   }
 
   function handleReset() {
+    const backupResult = backupAccountBeforeReset(account);
+    if (!backupResult.ok) {
+      setSaveError(backupResult.error);
+      setShowResetConfirm(false);
+      return;
+    }
+    setResetUndoAccount(account);
     const fresh = resetAccount();
+    setSaveWriteBlocked(false);
+    setRecoveryNotice(null);
     setAccount(fresh);
     setBattle(null);
     setBattleOrigin(null);
@@ -892,16 +879,63 @@ function App() {
     setRecentActFourNodeResult(null);
     setRecentActFourBossResult(false);
     setActiveTab("campaign");
+    setShowResetConfirm(false);
+  }
+
+  function handleUndoReset() {
+    if (!resetUndoAccount) {
+      return;
+    }
+    saveAccount(resetUndoAccount);
+    setAccount(resetUndoAccount);
+    setResetUndoAccount(null);
+    clearResetBackup();
+  }
+
+  function handleImportSave(raw: string): { ok: boolean; message: string } {
+    const decoded = importAccount(raw);
+    if (
+      decoded.recovery.reason === "invalid-json" ||
+      decoded.recovery.reason === "invalid-shape" ||
+      decoded.recovery.reason === "unsupported-version"
+    ) {
+      return { ok: false, message: "Файл не похож на поддерживаемое сохранение Starlit Covenant." };
+    }
+
+    const imported = refreshDailyState(decoded.account);
+    setSaveWriteBlocked(false);
+    setAccount(imported);
+    setBattle(null);
+    setBattleOrigin(null);
+    setCombatMoment(null);
+    setLastPulls([]);
+    setPendingActTwoContractId(null);
+    setActiveTab("settings");
+    setResetUndoAccount(null);
+    clearResetBackup();
+    setRecoveryNotice(decoded.status === "loaded" ? null : decoded.recovery);
+    return {
+      ok: true,
+      message: decoded.recovery.repairedFields.length > 0
+        ? `Сохранение импортировано и восстановлено: ${decoded.recovery.repairedFields.length} полей.`
+        : "Сохранение импортировано."
+    };
   }
 
   const language = account.settings.language;
   const copy = menuCopy[language];
+  const runtimeStyle = {
+    ...appAssetVars,
+    "--effect-intensity": `${account.settings.effectIntensity / 100}`,
+    "--story-text-duration": `${Math.max(0, 100 - account.settings.textSpeed) * 8}ms`
+  } as CSSProperties;
 
   return (
-    <main
+    <div
       className={`app-shell ${activeTab === "campaign" && battle ? "combat-active-shell" : ""} ${account.settings.reducedMotion ? "settings-reduced-motion" : ""} ${account.settings.highContrast ? "settings-high-contrast" : ""}`}
-      style={appAssetVars}
+      style={runtimeStyle}
     >
+      <a className="skip-link" href="#main-content">К содержанию</a>
       <aside className="side-rail">
         <div className="brand-mark">
           <Sparkles size={24} aria-hidden />
@@ -916,6 +950,7 @@ function App() {
                 key={tab.id}
                 className={activeTab === tab.id ? "nav-button active" : "nav-button"}
                 onClick={() => handleTabChange(tab.id)}
+                aria-current={activeTab === tab.id ? "page" : undefined}
                 title={label}
                 type="button"
               >
@@ -931,19 +966,29 @@ function App() {
               key={option}
               className={language === option ? "active" : ""}
               onClick={() => handleLanguageChange(option)}
+              aria-pressed={language === option}
               type="button"
             >
               {option.toUpperCase()}
             </button>
           ))}
         </div>
-        <button className="nav-button reset-button" onClick={handleReset} title={copy.resetTitle} type="button">
+        <button className="nav-button reset-button" onClick={() => setShowResetConfirm(true)} title={copy.resetTitle} type="button">
           <RotateCcw size={18} aria-hidden />
           <span>{copy.reset}</span>
         </button>
       </aside>
 
-      <section className={`main-stage ${activeTab === "campaign" && battle ? "combat-active" : ""}`}>
+      <main id="main-content" className={`main-stage ${activeTab === "campaign" && battle ? "combat-active" : ""}`} tabIndex={-1} aria-label="Игровой экран">
+        {(recoveryNotice || saveError) && (
+          <SaveStatusBanner
+            recovery={recoveryNotice}
+            saveError={saveError}
+            writeBlocked={saveWriteBlocked}
+            onStartFresh={() => setShowResetConfirm(true)}
+            onClose={() => { setRecoveryNotice(null); setSaveError(null); }}
+          />
+        )}
         <Header account={account} ownedCount={ownedCount} deckSize={deckSize} language={language} />
         {!account.tutorialCompleted && (
           <TutorialPanel
@@ -1001,7 +1046,9 @@ function App() {
           />
         )}
         {activeTab === "summon" && (
-          <SummonView account={account} pulls={lastPulls} revealId={summonRevealId} onRoll={handleRoll} onShowRates={() => setShowRates(true)} />
+          <Suspense fallback={<FeatureScreenFallback language={account.settings.language} />}>
+            <SummonView account={account} pulls={lastPulls} revealId={summonRevealId} onRoll={handleRoll} onShowRates={() => setShowRates(true)} />
+          </Suspense>
         )}
         {activeTab === "missions" && (
           <MissionsView
@@ -1021,25 +1068,63 @@ function App() {
           />
         )}
         {activeTab === "collection" && (
-          <CollectionView
-            account={account}
-            onUpgradeHero={handleUpgradeHero}
-            onAddDeckCard={handleAddDeckCard}
-            onRemoveDeckCard={handleRemoveDeckCard}
-          />
+          <Suspense fallback={<FeatureScreenFallback language={account.settings.language} />}>
+            <CollectionView
+              account={account}
+              onUpgradeHero={handleUpgradeHero}
+              onAddDeckCard={handleAddDeckCard}
+              onRemoveDeckCard={handleRemoveDeckCard}
+            />
+          </Suspense>
         )}
-        {activeTab === "archive" && <ArchiveView />}
+        {activeTab === "archive" && (
+          <Suspense fallback={<FeatureScreenFallback language={account.settings.language} />}>
+            <ArchiveView />
+          </Suspense>
+        )}
         {activeTab === "shop" && (
-          <ShopView
-            account={account}
-            onSpendLimitChange={handleSpendLimitChange}
-            onPreviewPurchase={handlePreviewPurchase}
-          />
+          <Suspense fallback={<FeatureScreenFallback language={account.settings.language} />}>
+            <ShopView
+              account={account}
+              onSpendLimitChange={handleSpendLimitChange}
+              onPreviewPurchase={handlePreviewPurchase}
+              onClearPreviewHistory={handleClearPurchasePreviewHistory}
+            />
+          </Suspense>
         )}
-        {activeTab === "settings" && <SettingsView settings={account.settings} onChange={handleSettingsChange} />}
-      </section>
-      {showRates && <RatesModal account={account} onClose={() => setShowRates(false)} />}
-    </main>
+        {activeTab === "settings" && (
+          <>
+            <SettingsView settings={account.settings} onChange={handleSettingsChange} />
+            <SaveManagementPanel account={account} onImport={handleImportSave} />
+          </>
+        )}
+      </main>
+      {showRates && (
+        <Suspense fallback={null}>
+          <RatesModal account={account} onClose={() => setShowRates(false)} />
+        </Suspense>
+      )}
+      {showResetConfirm && <ResetConfirmDialog onCancel={() => setShowResetConfirm(false)} onConfirm={handleReset} />}
+      {resetUndoAccount && (
+        <div className="undo-reset-toast" role="status">
+          <span>Локальный прогресс сброшен.</span>
+          <button className="secondary-action" type="button" onClick={handleUndoReset}>Отменить сброс</button>
+          <button className="icon-button" type="button" aria-label="Закрыть" onClick={() => { setResetUndoAccount(null); clearResetBackup(); }}><X size={18} aria-hidden /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FeatureScreenFallback({ language }: { language: AppLanguage }) {
+  const copy = language === "en"
+    ? { eyebrow: "Loading section", title: "The Archive is checking the record…" }
+    : { eyebrow: "Загрузка раздела", title: "Архив сверяет запись…" };
+  return (
+    <section className="lore-panel" role="status" aria-live="polite">
+      <p className="eyebrow">{copy.eyebrow}</p>
+      <h2>{copy.title}</h2>
+    </section>
   );
 }
 
@@ -1278,11 +1363,6 @@ function CampaignView({
             {sceneType}
           </div>
         </div>
-        {!battle && account.campaignIndex === 0 && !actCleared && <WorldBriefingPanel />}
-        {!battle && !actCleared && <GuidedCoachPanel account={account} currentNode={currentNode} />}
-        {!battle && currentNode.kind !== "boss" && !actCleared && <RouteMap account={account} />}
-        {!battle && currentNode.kind !== "boss" && !actCleared && <CampaignRoadmap currentIndex={account.campaignIndex} />}
-
         {!battle && actCleared && pendingActTwoContract ? (
           <ActTwoPrepPanel
             contract={pendingActTwoContract}
@@ -1368,6 +1448,11 @@ function CampaignView({
           </div>
         )}
 
+        {!battle && account.campaignIndex === 0 && !actCleared && <WorldBriefingPanel />}
+        {!battle && !actCleared && <GuidedCoachPanel account={account} currentNode={currentNode} />}
+        {!battle && currentNode.kind !== "boss" && !actCleared && <RouteMap account={account} />}
+        {!battle && currentNode.kind !== "boss" && !actCleared && <CampaignRoadmap currentIndex={account.campaignIndex} />}
+
         {!battle && currentNode.kind !== "boss" && !actCleared && <CampaignStoreSummary account={account} node={currentNode} enemy={enemy} />}
 
         {battle && enemy && (
@@ -1429,8 +1514,34 @@ function CampaignView({
                   <span>Фокус</span>
                   <strong>{battle.playerFocus}</strong>
                 </div>
+                <div className={`stat-block ${battle.playerWeak > 0 ? "status-danger" : ""}`}>
+                  <Zap size={18} aria-hidden />
+                  <span>Слабость</span>
+                  <strong>{battle.playerWeak}</strong>
+                </div>
+                <div className={`stat-block ${battle.playerBurn > 0 ? "status-danger" : ""}`}>
+                  <Sparkles size={18} aria-hidden />
+                  <span>Горение</span>
+                  <strong>{battle.playerBurn}</strong>
+                </div>
               </div>
               <Meter value={battle.playerHp} max={battle.playerMaxHp} tone="ally" />
+
+              {battle.passives.activeHeroineIds.length > 0 && (
+                <div
+                  className="combat-passive-strip"
+                  data-active-passives={battle.passives.activeHeroineIds.join(",")}
+                  data-triggered-passives={battle.passives.triggeredHeroineIds.join(",")}
+                >
+                  <strong>Пассивы отряда</strong>
+                  <span>
+                    {battle.passives.activeHeroineIds.map((heroineId) => heroines.find((heroine) => heroine.id === heroineId)?.name ?? heroineId).join(" · ")}
+                  </span>
+                  {battle.passives.triggeredHeroineIds.length > 0 && <small>Сработали: {battle.passives.triggeredHeroineIds.length}</small>}
+                  {battle.passives.counterCharges > 0 && <small>Контратаки: {battle.passives.counterCharges}</small>}
+                  {battle.passives.irisAdaptation && <small>Адаптация Ирис: {archetypeLabels[battle.passives.irisAdaptation]}</small>}
+                </div>
+              )}
 
               <div className="pile-row">
                 <span>Колода {battle.drawPile.length}</span>
@@ -3406,323 +3517,17 @@ function RouteMap({ account }: { account: AccountState }) {
   );
 }
 
-function SummonView({
-  account,
-  pulls,
-  revealId,
-  onRoll,
-  onShowRates
-}: {
-  account: AccountState;
-  pulls: PullResult[];
-  revealId: number;
-  onRoll: (count: number) => void;
-  onShowRates: () => void;
-}) {
-  const rates = getDisplayedRates(account.pity);
-  const featuredPull = pulls.reduce<PullResult | undefined>(
-    (best, pull) => (!best || rarityWeight[pull.rarity] > rarityWeight[best.rarity] ? pull : best),
-    undefined
-  );
-  const finalPull = pulls[pulls.length - 1];
-  const duplicateCount = pulls.filter((pull) => pull.isDuplicate).length;
-  const newCount = pulls.length - duplicateCount;
-  const sigilsGained = pulls.reduce((total, pull) => total + pull.memorySigils, 0);
-  const collectionCount = Object.keys(account.collection).length;
+function ResetConfirmDialog({ onCancel, onConfirm }: { onCancel: () => void; onConfirm: () => void }) {
+  const dialogRef = useDialogFocus<HTMLElement>(onCancel);
   return (
-    <section
-      className={`summon-layout ${featuredPull ? "has-pull-result" : ""}`}
-      data-summon-view="standard"
-      data-summon-ready={canAffordRoll(account, 1)}
-      data-pity={account.pity}
-      data-ten-counter={account.tenCounter}
-      data-tickets={account.tickets}
-      data-crystals={account.crystals}
-      data-result-count={pulls.length}
-      data-featured-rarity={featuredPull?.rarity ?? ""}
-      data-reveal-id={revealId}
-      data-history-count={account.pullHistory.length}
-    >
-      <div className="banner-panel" data-rates-disclosed="true">
-        <div className="summon-aura" aria-hidden>
-          {ambientStars.slice(0, 10).map((star) => (
-            <span key={star} style={summonParticleStyle(star)} />
-          ))}
-        </div>
-        <div className="summon-cinematic-stage" data-summon-chamber-asset="starlit-covenant-summon-chamber-codex.png" aria-hidden>
-          <div className="summon-contract-orbit" />
-          {floatingCards.map((card) => (
-            <span key={card} style={floatingCardStyle(card)} />
-          ))}
-        </div>
-        <p className="eyebrow">Стандартный контракт</p>
-        <h2>Звездный контракт</h2>
-        <p>
-          Гарант {account.pity}/90, SR-гарантия через {Math.max(1, 10 - account.tenCounter)} роллов.
-        </p>
-        <div className="rate-grid">
-          {(Object.keys(rates) as Rarity[]).map((rarity) => (
-            <div key={rarity} className={`rate-card ${rarity}`}>
-              <span>{rarityLabels[rarity]}</span>
-              <strong>{Math.round(rates[rarity] * 1000) / 10}%</strong>
-            </div>
-          ))}
-        </div>
-        <div className="summon-actions">
-          <button className="primary-action" data-summon-roll="1" disabled={!canAffordRoll(account, 1)} onClick={() => onRoll(1)} type="button">
-            <Sparkles size={18} aria-hidden />
-            1 призыв
-          </button>
-          <button className="secondary-action" data-summon-roll="10" disabled={!canAffordRoll(account, 10)} onClick={() => onRoll(10)} type="button">
-            <Ticket size={18} aria-hidden />
-            10 призывов
-          </button>
-        </div>
-        <button className="ghost-action rates-button" data-summon-rates-button="true" onClick={onShowRates} type="button">
-          <Info size={18} aria-hidden />
-          Шансы, гарант и история
-        </button>
-        <p className="fine-print">
-          Стоимость: билет или {ROLL_COST} кристаллов. Шансы, гарант и история раскрыты до призыва.
-        </p>
-        <CurrencyGuide />
-      </div>
-
-      <div className={`pull-results ${featuredPull ? "showcase-result" : ""}`}>
-        {featuredPull ? (
-          <>
-            <SummonResultShowcase pull={featuredPull} pulls={pulls} revealId={revealId} collectionCount={collectionCount} />
-            <div className="summon-result-summary" data-summon-summary="true">
-              <span>
-                Результатов <strong>{pulls.length}</strong>
-              </span>
-              <span>
-                Новые <strong>{newCount}</strong>
-              </span>
-              <span>
-                Дубликаты <strong>{duplicateCount}</strong>
-              </span>
-              <span>
-                Сигилы <strong>+{sigilsGained}</strong>
-              </span>
-              <span>
-                Коллекция <strong>{collectionCount}/12</strong>
-              </span>
-              <span>
-                Гарант <strong>{pulls[0]?.pityBefore ?? account.pity} {"->"} {finalPull?.pityAfter ?? account.pity}</strong>
-              </span>
-            </div>
-          </>
-        ) : pulls.length === 0 ? (
-          <div className="empty-state">
-            <Sparkles size={24} aria-hidden />
-            <strong>История призыва появится здесь</strong>
-          </div>
-        ) : (
-          pulls.map((pull, index) => {
-            const heroine = heroines.find((entry) => entry.id === pull.heroineId)!;
-            return (
-              <HeroineCard
-                key={`${pull.heroineId}-${index}-${pull.pityBefore}`}
-                heroine={heroine}
-                owned={true}
-                copies={pull.isDuplicate ? undefined : 1}
-                footer={pull.isDuplicate ? `Дубликат: +${pull.memorySigils} сигилов` : "Новый контракт"}
-              />
-            );
-          })
-        )}
-      </div>
-    </section>
-  );
-}
-
-function SummonResultShowcase({
-  pull,
-  pulls,
-  revealId,
-  collectionCount
-}: {
-  pull: PullResult;
-  pulls: PullResult[];
-  revealId: number;
-  collectionCount: number;
-}) {
-  const heroine = heroines.find((entry) => entry.id === pull.heroineId)!;
-  return (
-    <article
-      className={`summon-result-showcase ${pull.rarity}`}
-      style={accentStyle(heroine.accent)}
-      data-summon-result="true"
-      data-heroine-id={pull.heroineId}
-      data-rarity={pull.rarity}
-      data-duplicate={pull.isDuplicate}
-      data-memory-sigils={pull.memorySigils}
-      data-pity-before={pull.pityBefore}
-      data-pity-after={pull.pityAfter}
-      data-reveal-id={revealId}
-      data-result-count={pulls.length}
-      data-collection-count={collectionCount}
-    >
-      <div className="summon-result-art">
-        <img src={heroinePortraitSrc(heroine.id)} alt="" loading="lazy" />
-        <span className="summon-result-aura" aria-hidden />
-      </div>
-      <div className="summon-result-copy">
-        <div className="summon-reveal-steps" aria-label="Этапы призыва">
-          {summonRevealSteps.map((step, index) => (
-            <span key={step} style={{ "--delay": `${index * 0.18}s` } as CSSProperties}>
-              {step}
-            </span>
-          ))}
-        </div>
-        <p className="eyebrow">{pull.rarity} контракт</p>
-        <h2>{heroine.name}</h2>
-        <strong>{heroine.title}</strong>
-        <p>
-          {heroine.role} / {archetypeLabels[heroine.archetype]}. {pull.isDuplicate ? `Дубликат превращен в ${pull.memorySigils} сигилов.` : "Новая героиня вступает в отряд."}
-        </p>
-        <div className="summon-result-tags">
-          <span>{pull.rarity}</span>
-          <span>{pull.isDuplicate ? `+${pull.memorySigils} сигилов` : "Новый контракт"}</span>
-          <span>
-            Гарант {pull.pityBefore} {"->"} {pull.pityAfter}
-          </span>
-        </div>
-        <div className="summon-result-reveal">
-          <div className="summon-rank-seal">{pull.rarity}</div>
-          <div className="summon-reveal-grid">
-            <span>
-              Контракт <strong>{pull.isDuplicate ? "усилен" : "разблокирован"}</strong>
-            </span>
-            <span>
-              Архетип <strong>{archetypeLabels[heroine.archetype]}</strong>
-            </span>
-            <span>
-              Роль <strong>{heroine.role}</strong>
-            </span>
-          </div>
-        </div>
-        <div className="summon-reveal-ledger" data-summon-ledger="true" data-summon-ledger-count={pulls.length}>
-          {pulls.map((entry, index) => {
-            const entryHeroine = heroines.find((item) => item.id === entry.heroineId)!;
-            return (
-              <div
-                className={`summon-ledger-entry ${entry.rarity}`}
-                key={`${entry.heroineId}-${index}-${entry.pityBefore}`}
-                data-ledger-index={index + 1}
-                data-ledger-rarity={entry.rarity}
-                data-ledger-duplicate={entry.isDuplicate}
-              >
-                <img src={heroinePortraitSrc(entryHeroine.id)} alt="" loading="lazy" />
-                <span>#{index + 1}</span>
-                <strong>{entryHeroine.name}</strong>
-                <small>{entry.isDuplicate ? `+${entry.memorySigils} сигилов` : "Новая"}</small>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function CurrencyGuide() {
-  return (
-    <div className="currency-guide" aria-label="Объяснение валют">
-      {currencyGuide.map((item) => (
-        <span key={item.label}>
-          <strong>{item.label}</strong>
-          {item.use}
-        </span>
-      ))}
-    </div>
-  );
-}
-
-function RatesModal({ account, onClose }: { account: AccountState; onClose: () => void }) {
-  const rates = getDisplayedRates(account.pity);
-  const grouped = {
-    UR: heroines.filter((heroine) => heroine.rarity === "UR"),
-    SSR: heroines.filter((heroine) => heroine.rarity === "SSR"),
-    SR: heroines.filter((heroine) => heroine.rarity === "SR"),
-    R: heroines.filter((heroine) => heroine.rarity === "R")
-  };
-  return (
-    <div className="modal-backdrop" role="presentation">
-      <section
-        className="rates-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Шансы призыва"
-        data-summon-rates-modal="true"
-        data-pity={account.pity}
-        data-history-count={account.pullHistory.length}
-      >
-        <header>
-          <div>
-            <p className="eyebrow">Стандартный контракт</p>
-            <h2>Шансы, гарантии и история</h2>
-          </div>
-          <button className="icon-button" aria-label="Закрыть" onClick={onClose} title="Закрыть" type="button">
-            <X size={20} aria-hidden />
-          </button>
-        </header>
-        <div className="rates-modal-grid">
-          <div className="rates-section">
-            <h3>Текущие шансы</h3>
-            <div className="rate-grid modal-rate-grid">
-              {(Object.keys(rates) as Rarity[]).map((rarity) => (
-                <div key={rarity} className={`rate-card ${rarity}`}>
-                  <span>{rarity}</span>
-                  <strong>{Math.round(rates[rarity] * 1000) / 10}%</strong>
-                </div>
-              ))}
-            </div>
-            <p className="fine-print">
-              Гарант {account.pity}/90. Мягкий гарант начинается после 50 призывов без UR. SR или выше гарантируется не реже 1 раза за 10 призывов.
-            </p>
-          </div>
-          <div className="rates-section">
-            <h3>Правила</h3>
-            <ul className="rules-list">
-              <li>Покупки в прототипе отключены; используются тестовые билеты и кристаллы.</li>
-              <li>UR-гарант на 90-м призыве. После UR счетчик сбрасывается.</li>
-              <li>Дубликаты конвертируются в сигилы памяти и не открывают эксклюзивные механики.</li>
-              <li>Основная PvE-кампания проектируется как проходимая без платных покупок.</li>
-            </ul>
-          </div>
-          <div className="rates-section pool-section">
-            <h3>Пул баннера</h3>
-            {(Object.keys(grouped) as Rarity[]).map((rarity) => (
-              <div key={rarity} className="pool-row">
-                <span className={`card-rarity ${rarity}`}>{rarity}</span>
-                <p>{grouped[rarity].map((heroine) => heroine.name).join(", ")}</p>
-              </div>
-            ))}
-          </div>
-          <div className="rates-section">
-            <h3>
-              <History size={18} aria-hidden />
-              История
-            </h3>
-            <div className="history-list">
-              {account.pullHistory.length === 0 ? (
-                <span className="fine-print">История появится после первого призыва.</span>
-              ) : (
-                account.pullHistory.slice(0, 10).map((pull, index) => {
-                  const heroine = heroines.find((entry) => entry.id === pull.heroineId);
-                  return (
-                    <div key={`${pull.heroineId}-${pull.pityBefore}-${index}`} className="history-row">
-                      <span className={`card-rarity ${pull.rarity}`}>{pull.rarity}</span>
-                      <strong>{heroine?.name ?? pull.heroineId}</strong>
-                      <small>{pull.isDuplicate ? `Дубликат +${pull.memorySigils}` : "Новый контракт"}</small>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+    <div className="modal-backdrop reset-confirm-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onCancel()}>
+      <section ref={dialogRef} className="reset-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="reset-confirm-title" tabIndex={-1}>
+        <p className="eyebrow">Защита сохранения</p>
+        <h2 id="reset-confirm-title">Сбросить весь локальный прогресс?</h2>
+        <p>Кампания, коллекция, валюта и настройки вернутся к начальному состоянию. После сброса появится кнопка отмены.</p>
+        <div className="reset-confirm-actions">
+          <button className="secondary-action" type="button" onClick={onCancel}>Оставить прогресс</button>
+          <button className="danger-action" type="button" onClick={onConfirm}>Сбросить прогресс</button>
         </div>
       </section>
     </div>
@@ -4382,715 +4187,6 @@ function SeasonMilestoneCard({
   );
 }
 
-function CollectionView({
-  account,
-  onUpgradeHero,
-  onAddDeckCard,
-  onRemoveDeckCard
-}: {
-  account: AccountState;
-  onUpgradeHero: (heroineId: string) => void;
-  onAddDeckCard: (cardId: string) => void;
-  onRemoveDeckCard: (cardId: string) => void;
-}) {
-  const owned = useMemo(() => new Set(Object.keys(account.collection)), [account.collection]);
-  return (
-    <section className="collection-layout">
-      <div className="collection-grid">
-        {heroines.map((heroine) => {
-          const entry = account.collection[heroine.id];
-          const cost = entry ? heroUpgradeCost(entry.level) : null;
-          return (
-            <HeroineCard
-              key={heroine.id}
-              heroine={heroine}
-              owned={owned.has(heroine.id)}
-              copies={entry?.copies}
-              footer={entry ? `Ур. ${entry.level} / доверие ${entry.trust}` : "Контракт не найден"}
-              action={
-                entry
-                  ? {
-                      label: entry.level >= 10 ? "Макс." : `Улучшить: ${cost?.stella} стеллы${cost?.memorySigils ? `, ${cost.memorySigils} сигилов` : ""}`,
-                      disabled: !canUpgradeHero(account, heroine.id),
-                      onClick: () => onUpgradeHero(heroine.id)
-                    }
-                  : undefined
-              }
-            />
-          );
-        })}
-      </div>
-      <CharacterTrustShowcase account={account} />
-      <DeckBuilder account={account} onAddDeckCard={onAddDeckCard} onRemoveDeckCard={onRemoveDeckCard} />
-    </section>
-  );
-}
-
-function CharacterTrustShowcase({ account }: { account: AccountState }) {
-  const featured = ["yuna", "karen", "mira", "vesta"]
-    .map((heroineId) => heroines.find((heroine) => heroine.id === heroineId))
-    .filter((heroine): heroine is (typeof heroines)[number] => Boolean(heroine));
-  return (
-    <div className="character-trust-showcase" aria-label="Отряд и доверие">
-      <div className="trust-copy">
-        <p className="eyebrow">Отряд и доверие</p>
-        <h2>Доверие открывает сцены</h2>
-        <p>Персонажи реагируют на выборы, победы и видимую косметику без боевой силы.</p>
-        <div className="trust-proof-grid">
-          <span>
-            +1 доверие <strong>после боя</strong>
-          </span>
-          <span>
-            Новая сцена <strong>открыта</strong>
-          </span>
-          <span>
-            Образ <strong>виден в VN</strong>
-          </span>
-        </div>
-      </div>
-      <div className="trust-hero-stage">
-        <img src={heroinePortraitSrc("karen")} alt="" loading="lazy" />
-        <div>
-          <p className="eyebrow">Карен Орт</p>
-          <strong>«Я держу линию, пока вы возвращаете имена.»</strong>
-          <span>Доверие {account.collection.karen?.trust ?? 1} / новая реплика</span>
-        </div>
-      </div>
-      <div className="trust-roster-strip">
-        {featured.map((heroine) => {
-          const entry = account.collection[heroine.id];
-          return (
-            <article key={heroine.id} style={accentStyle(heroine.accent)}>
-              <img src={heroinePortraitSrc(heroine.id)} alt="" loading="lazy" />
-              <div>
-                <span className={`card-rarity ${heroine.rarity}`}>{heroine.rarity}</span>
-                <strong>{heroine.name}</strong>
-                <small>{heroine.role} / доверие {entry?.trust ?? 1}</small>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      <div className="trust-cosmetic-proof">
-        <div>
-          <img src={heroinePortraitSrc("iris")} alt="" loading="lazy" />
-          <span>базовый образ</span>
-        </div>
-        <div className="supporter">
-          <img src={assetPath("assets/generated/starlit-covenant-key-art-codex.png")} alt="" loading="lazy" />
-          <span>регалия поддержки</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function DeckBuilder({
-  account,
-  onAddDeckCard,
-  onRemoveDeckCard
-}: {
-  account: AccountState;
-  onAddDeckCard: (cardId: string) => void;
-  onRemoveDeckCard: (cardId: string) => void;
-}) {
-  const deckTotal = account.deck.reduce((sum, entry) => sum + entry.count, 0);
-  const analysis = useMemo(() => analyzeDeck(account.deck), [account.deck]);
-  const libraryCards = useMemo(
-    () =>
-      cards
-        .filter((card) => (account.cardInventory[card.id] ?? 0) > 0)
-        .sort((a, b) => rarityOrder[b.rarity] - rarityOrder[a.rarity] || a.cost - b.cost || a.name.localeCompare(b.name)),
-    [account.cardInventory]
-  );
-  const showcaseCards = useMemo(
-    () =>
-      account.deck
-        .map((entry) => cards.find((card) => card.id === entry.cardId))
-        .filter(Boolean)
-        .slice(0, 5) as CardDefinition[],
-    [account.deck]
-  );
-
-  return (
-    <div className="deck-panel">
-      <div className="deck-builder-header">
-        <div>
-          <p className="eyebrow">Сборка колоды</p>
-          <h2>{deckTotal} карт</h2>
-        </div>
-        <div className="deck-limits">
-          <span>Мин. {DECK_MIN_SIZE}</span>
-          <span>Макс. {DECK_MAX_SIZE}</span>
-        </div>
-      </div>
-      <Meter value={deckTotal} max={DECK_MAX_SIZE} tone="ally" />
-      <DeckSynergyPanel analysis={analysis} />
-      <DeckStoreShowcase analysis={analysis} cards={showcaseCards} deckTotal={deckTotal} />
-      <p className="fine-print">
-        Карты из наград попадают в библиотеку. До лимита они автоматически добавляются в колоду, но состав можно править вручную.
-      </p>
-      <div className="deck-list">
-        {libraryCards.map((card) => {
-          const ownedCount = account.cardInventory[card.id] ?? 0;
-          const deckCount = account.deck.find((entry) => entry.cardId === card.id)?.count ?? 0;
-          const canAdd = canAddCardToDeck(account, card.id);
-          const canRemove = canRemoveCardFromDeck(account, card.id);
-          return (
-            <div key={card.id} className="deck-builder-row">
-              <div className="deck-card-main">
-                <img className="deck-row-art" src={cardArtSrc(card)} alt="" loading="lazy" />
-                <span className={`card-rarity ${card.rarity}`}>{card.rarity}</span>
-                <div>
-                  <strong>{card.name}</strong>
-                  <small>
-                    {cardTypeLabels[card.type]} / {card.cost} энергии
-                  </small>
-                </div>
-              </div>
-              <p>{card.text}</p>
-              <div className="deck-card-controls">
-                <span>
-                  {deckCount}/{ownedCount}
-                </span>
-                <button
-                  className="icon-button"
-                  disabled={!canRemove}
-                  onClick={() => onRemoveDeckCard(card.id)}
-                  title={`Убрать ${card.name}`}
-                  type="button"
-                >
-                  <Minus size={16} aria-hidden />
-                </button>
-                <button
-                  className="icon-button"
-                  disabled={!canAdd}
-                  onClick={() => onAddDeckCard(card.id)}
-                  title={`Добавить ${card.name}`}
-                  type="button"
-                >
-                  <Plus size={16} aria-hidden />
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function DeckStoreShowcase({
-  analysis,
-  cards,
-  deckTotal
-}: {
-  analysis: ReturnType<typeof analyzeDeck>;
-  cards: CardDefinition[];
-  deckTotal: number;
-}) {
-  return (
-    <div className="deck-store-showcase">
-      <div className="deck-store-copy">
-        <p className="eyebrow">Сборка колоды</p>
-        <h2>Собери цепочку для слома фазы</h2>
-        <p>{analysis.subtitle}</p>
-        <div className="deck-store-route">
-          {analysis.comboSteps.slice(0, 3).map((step, index) => (
-            <span key={`${step}-${index}`}>
-              {index + 1}. {step}
-            </span>
-          ))}
-        </div>
-      </div>
-      <div className="deck-store-cards">
-        {cards.map((card) => (
-          <article key={card.id} className={`deck-store-card ${card.rarity}`}>
-            <span className="card-rarity">{card.rarity}</span>
-            <strong>{card.name}</strong>
-            <small>
-              {cardTypeLabels[card.type]} / {card.cost} энергии
-            </small>
-            <p>{card.text}</p>
-          </article>
-        ))}
-      </div>
-      <div className="deck-store-stats">
-        <span>
-          Размер <strong>{deckTotal}/{DECK_MAX_SIZE}</strong>
-        </span>
-        {analysis.metrics.slice(0, 3).map((metric) => (
-          <span key={metric.label}>
-            {metric.label} <strong>{metric.value}</strong>
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function DeckSynergyPanel({ analysis }: { analysis: ReturnType<typeof analyzeDeck> }) {
-  return (
-    <div className="deck-synergy-panel">
-      <div>
-        <p className="eyebrow">Архетип</p>
-        <h3>{analysis.title}</h3>
-        <p>{analysis.subtitle}</p>
-      </div>
-      <div className="deck-combo-steps" aria-label="Маршрут комбо">
-        {analysis.comboSteps.map((step, index) => (
-          <span key={`${step}-${index}`}>{step}</span>
-        ))}
-      </div>
-      <div className="deck-metric-grid">
-        {analysis.metrics.map((metric) => (
-          <span key={metric.label} className={metric.status}>
-            {metric.label}
-            <strong>{metric.value}</strong>
-          </span>
-        ))}
-      </div>
-      <div className="deck-synergy-notes">
-        {analysis.strengths.slice(0, 2).map((note) => (
-          <span key={note} className="good">
-            {note}
-          </span>
-        ))}
-        {analysis.warnings.slice(0, 2).map((note) => (
-          <span key={note} className="warn">
-            {note}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function HeroineCard({
-  heroine,
-  owned,
-  copies,
-  footer,
-  action
-}: {
-  heroine: (typeof heroines)[number];
-  owned: boolean;
-  copies?: number;
-  footer: string;
-  action?: {
-    label: string;
-    disabled: boolean;
-    onClick: () => void;
-  };
-}) {
-  return (
-    <article className={`heroine-card ${heroine.rarity} ${owned ? "" : "locked"}`} style={accentStyle(heroine.accent)}>
-      <div className="portrait-frame">
-        <div className="portrait-glow" />
-        <img className="heroine-portrait" src={heroinePortraitSrc(heroine.id)} alt="" loading="lazy" />
-        <span className="portrait-constellation" aria-hidden />
-        <span className="portrait-shine" aria-hidden />
-      </div>
-      <div className="heroine-meta">
-        <span className={`card-rarity ${heroine.rarity}`}>{heroine.rarity}</span>
-        <h3>{heroine.name}</h3>
-        <strong>{heroine.title}</strong>
-        <p>{heroine.role} / {archetypeLabels[heroine.archetype]}</p>
-      </div>
-      <footer>
-        <span>{footer}</span>
-        {copies ? <span>x{copies}</span> : null}
-      </footer>
-      {action ? (
-        <button className={action.disabled ? "disabled-action hero-action" : "secondary-action hero-action"} disabled={action.disabled} onClick={action.onClick} type="button">
-          {action.label}
-        </button>
-      ) : null}
-    </article>
-  );
-}
-
-function ArchiveView() {
-  return (
-    <section className="archive-layout">
-      <MemoryRewriteConsequence />
-      <div className="lore-panel">
-        <p className="eyebrow">Сюжет</p>
-        <h2>Ночной Архив уже видел победу</h2>
-        <p>
-          Астрея держится на контрактах созвездий. Падение Полярной Башни раскололо небо, а Пустая
-          Звезда показывает Куратору будущие поражения, которых еще не случилось.
-        </p>
-      </div>
-      <div className="chapter-list">
-        {storyChapters.map((chapter) => (
-          <article key={chapter.id} className="chapter-card">
-            <ScrollText size={18} aria-hidden />
-            <div>
-              <span>{chapter.district}</span>
-              <h3>{chapter.title}</h3>
-              <p>{chapter.text}</p>
-            </div>
-          </article>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function MemoryRewriteConsequence() {
-  return (
-    <article className="memory-consequence">
-      <div className="memory-cast">
-        <img src={heroinePortraitSrc("iris")} alt="" loading="lazy" />
-        <div className="erased-ally">
-          <img src={heroinePortraitSrc("yuna")} alt="" loading="lazy" />
-          <span>имя стерто</span>
-        </div>
-        <img src={assetPath("assets/enemies/void_queen.png")} alt="" loading="lazy" />
-      </div>
-      <div className="memory-copy">
-        <p className="eyebrow">Перезапись памяти / последствие</p>
-        <h2>Юна исчезла из записи</h2>
-        <div className="rewrite-lines">
-          <span className="erased">Победа: город спасен, Юна не существовала.</span>
-          <span className="restored">Ирис ломает запись: "Верните ее имя, даже если башня проснется."</span>
-        </div>
-        <p>Выбор в сердце башни меняет маршрут, награду и правило финального босса.</p>
-        <div className="consequence-rewards">
-          <span>Юна восстановлена</span>
-          <span>Новый узел: Обсерватория имен</span>
-          <span>Награда: SSR-карта выбора</span>
-          <span>Правило босса: таймер перезаписи +1</span>
-        </div>
-      </div>
-    </article>
-  );
-}
-
-function ShopView({
-  account,
-  onSpendLimitChange,
-  onPreviewPurchase
-}: {
-  account: AccountState;
-  onSpendLimitChange: (limit: number) => void;
-  onPreviewPurchase: (product: ShopProduct) => void;
-}) {
-  const previewTotal = account.purchasePreviewHistory.reduce((sum, entry) => sum + entry.priceUsd, 0);
-  const featuredProduct = shopProducts[0];
-  return (
-    <section className="shop-layout">
-      <div className="shop-overview">
-        <div className="lore-panel support-hero">
-          <div className="support-copy">
-            <p className="eyebrow">Поддержка разработки</p>
-            <h2>{featuredProduct.title}</h2>
-            <p>{featuredProduct.description}</p>
-            <div className="support-price-row">
-              <strong>${featuredProduct.priceUsd.toFixed(2)}</strong>
-              <button
-                className={previewTotal + featuredProduct.priceUsd > account.spendLimitUsd ? "disabled-action" : "primary-action"}
-                disabled={previewTotal + featuredProduct.priceUsd > account.spendLimitUsd}
-                onClick={() => onPreviewPurchase(featuredProduct)}
-                type="button"
-              >
-                <ShoppingBag size={18} aria-hidden />
-                Поддержать
-              </button>
-            </div>
-            <div className="fairness-strip">
-              <span>Только косметика</span>
-              <span>PvE без покупок</span>
-              <span>Без боевой силы</span>
-            </div>
-            <div className="support-value-list">
-              <span>Костюм Ирис Ночного Архива</span>
-              <span>Анимированная рубашка Ночного Архива</span>
-              <span>Артбук 40 страниц + 12 треков</span>
-              <span>Рамка профиля основателя</span>
-            </div>
-          </div>
-          <FounderPackPreview />
-          <FounderPremiumSpread product={featuredProduct} />
-        </div>
-        <SupportValueLedger product={featuredProduct} previewTotal={previewTotal} spendLimit={account.spendLimitUsd} />
-        <div className="spend-guard">
-          <div>
-            <p className="eyebrow">Лимит трат</p>
-            <h3>${previewTotal.toFixed(2)} / ${account.spendLimitUsd}</h3>
-            <p>Лимит и история предпросмотров делают покупку добровольной и прозрачной до подключения реального checkout.</p>
-          </div>
-          <label>
-            <span>Лимит preview-трат</span>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              step="5"
-              value={account.spendLimitUsd}
-              onChange={(event) => onSpendLimitChange(Number(event.currentTarget.value))}
-            />
-          </label>
-        </div>
-      </div>
-
-      <div className="product-grid">
-        {shopProducts.map((product) => {
-          const overLimit = previewTotal + product.priceUsd > account.spendLimitUsd;
-          return (
-            <article key={product.id} className={`product-card ${product.charityEligible ? "charity-product" : ""}`}>
-              <div>
-                <span className="product-type">{product.type}</span>
-                <h2>{product.title}</h2>
-                <strong>${product.priceUsd.toFixed(2)}</strong>
-                <p>{product.description}</p>
-              </div>
-              <ul>
-                {product.contents.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-              {product.charityEligible ? (
-                <div className="charity-note">
-                  <Sparkles size={16} aria-hidden />
-                  <span>Charity eligible после юридического approval условий кампании.</span>
-                </div>
-              ) : null}
-              <button
-                className={overLimit ? "disabled-action" : "secondary-action"}
-                disabled={overLimit}
-                onClick={() => onPreviewPurchase(product)}
-                type="button"
-              >
-                <ShoppingBag size={18} aria-hidden />
-                {overLimit ? "Лимит превышен" : "Поддержать"}
-              </button>
-              <small>{product.disabledReason}</small>
-            </article>
-          );
-        })}
-      </div>
-
-      <div className="purchase-history-panel">
-        <p className="eyebrow">История предпросмотров</p>
-        <h2>История действий магазина</h2>
-        {account.purchasePreviewHistory.length === 0 ? (
-          <p>История появится после нажатий предпросмотра. Реальные покупки в прототипе не выполняются.</p>
-        ) : (
-          <div className="purchase-history-list">
-            {account.purchasePreviewHistory.map((entry, index) => (
-              <div key={`${entry.productId}-${entry.at}-${index}`} className="purchase-row">
-                <strong>{entry.title}</strong>
-                <span>${entry.priceUsd.toFixed(2)}</span>
-                <small>{new Date(entry.at).toLocaleString()}</small>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function SupportValueLedger({
-  product,
-  previewTotal,
-  spendLimit
-}: {
-  product: ShopProduct;
-  previewTotal: number;
-  spendLimit: number;
-}) {
-  const remaining = Math.max(0, spendLimit - previewTotal);
-  return (
-    <section className="support-value-ledger" aria-label="Доказательство ценности поддержки">
-      <div>
-        <p className="eyebrow">Прозрачность покупки</p>
-        <h3>За что платит игрок</h3>
-        <p>
-          Набор продает внешний вид и медиа, а не победы. Сила отряда, кампания и операции остаются
-          проходимыми без оплаты; магазин пока работает только как preview.
-        </p>
-      </div>
-      <div className="support-ledger-grid">
-        <span>
-          Косметика <strong>{product.contents.filter((item) => /костюм|рубашка|рамка/i.test(item)).length} предмета</strong>
-        </span>
-        <span>
-          Медиа <strong>артбук + OST</strong>
-        </span>
-        <span>
-          Боевой бонус <strong>0 силы</strong>
-        </span>
-        <span>
-          Лимит preview <strong>${remaining.toFixed(2)} осталось</strong>
-        </span>
-      </div>
-      <div className="charity-ledger-row">
-        <Sparkles size={18} aria-hidden />
-        <span>
-          10% charity-route планируется как отдельная проверяемая строка отчета после юридического approval и
-          подключения реального checkout; в прототипе деньги не списываются.
-        </span>
-      </div>
-    </section>
-  );
-}
-
-function FounderPackPreview() {
-  return (
-    <div className="founder-preview" aria-label="Визуальный состав набора основателя">
-      <div className="skin-compare" aria-label="Сравнение обычного и основательского скина">
-        <div className="skin-card default">
-          <img src={heroinePortraitSrc("iris")} alt="" loading="lazy" />
-          <span>Базовый образ Ирис</span>
-        </div>
-        <div className="skin-card founder">
-          <img src={assetPath("assets/generated/starlit-covenant-key-art-codex.png")} alt="" loading="lazy" />
-          <span>Костюм Ночного Архива</span>
-        </div>
-      </div>
-      <div className="pack-items-preview">
-        <div className="card-back-preview">
-          <img src={heroinePortraitSrc("iris")} alt="" loading="lazy" />
-          <Sparkles size={24} aria-hidden />
-          <div className="pack-item-copy">
-            <strong>Анимированная рубашка</strong>
-            <small>созвездия Ночного Архива</small>
-          </div>
-        </div>
-        <div className="artbook-preview">
-          <img src={assetPath("assets/generated/starlit-covenant-heroine-sheet-codex.png")} alt="" loading="lazy" />
-          <div>
-            <strong>40 страниц артбука</strong>
-            <small>листы героинь</small>
-            <small>концепты боссов</small>
-            <small>набор обоев</small>
-          </div>
-        </div>
-        <div className="ost-preview">
-          <span className="ost-disc" />
-          <div>
-            <strong>12 треков саундтрека</strong>
-            <small>Увертюра Архива</small>
-            <small>Фаза Пустой Королевы</small>
-            <small>Звездные титры</small>
-          </div>
-        </div>
-        <div className="profile-frame-preview">
-          <img src={heroinePortraitSrc("iris")} alt="" loading="lazy" />
-          <div className="pack-item-copy">
-            <strong>Рамка профиля основателя</strong>
-            <small>золотой архивный контур</small>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function FounderPremiumSpread({ product }: { product: ShopProduct }) {
-  return (
-    <div className="founder-premium-spread" aria-label="Витрина косметики основателя">
-      <div className="premium-copy">
-        <p className="eyebrow">Опциональная поддержка</p>
-        <h2>Косметика Ночного Архива</h2>
-        <p>Регалия, рубашки карт, артбук и музыка. Сюжет, бой и прогресс остаются внутри игры.</p>
-        <div className="premium-includes">
-          <span>1 регалия Ирис</span>
-          <span>3 рубашки карт</span>
-          <span>40 стр. артбука</span>
-          <span>12 треков OST</span>
-        </div>
-        <div className="premium-price-row">
-          <span>опциональный DLC</span>
-          <strong>косметика</strong>
-          <small>без силы / сюжет и карты бесплатны</small>
-        </div>
-        <div className="premium-proof-strip">
-          <span>вся механика бесплатна</span>
-          <span>видно в сюжетных сценах</span>
-          <span>видно на боевых картах</span>
-        </div>
-      </div>
-      <div className="premium-split-view" aria-label="Крупное сравнение базового и поддерживающего образа">
-        <div className="skin-split-panel base">
-          <img src={heroinePortraitSrc("iris")} alt="" loading="lazy" />
-          <div>
-            <span>базовый образ</span>
-            <strong>Ирис Нова</strong>
-          </div>
-        </div>
-        <div className="skin-split-panel supporter">
-          <img src={assetPath("assets/generated/starlit-covenant-key-art-codex.png")} alt="" loading="lazy" />
-          <div>
-            <span>регалия поддержки</span>
-            <strong>Ночной Архив</strong>
-          </div>
-        </div>
-      </div>
-      <div className="premium-bundle-board">
-        <div className="premium-combat-card-proof" aria-label="Рубашка карт в бою">
-          <div className="supporter-card-back">
-            <img src={assetPath("assets/generated/starlit-covenant-key-art-codex.png")} alt="" loading="lazy" />
-            <span>Ночной Архив</span>
-          </div>
-          <div className="supporter-card-front">
-            <span>SSR</span>
-            <strong>Лунный Разрез</strong>
-            <small>косметическая рубашка видна в руке</small>
-            <b>2</b>
-          </div>
-        </div>
-        <div className="premium-artbook-spread" aria-label="Превью артбука">
-          <span>
-            <img src={assetPath("assets/generated/starlit-covenant-heroine-sheet-codex.png")} alt="" loading="lazy" />
-            <small>героини</small>
-          </span>
-          <span>
-            <img src={assetPath("assets/generated/starlit-covenant-enemy-sheet-codex.png")} alt="" loading="lazy" />
-            <small>боссы</small>
-          </span>
-          <span>
-            <img src={assetPath("assets/generated/starlit-covenant-key-art-codex.png")} alt="" loading="lazy" />
-            <small>обложка</small>
-          </span>
-          <strong>40 страниц артбука</strong>
-        </div>
-        <div className="premium-ost-tracklist" aria-label="Треклист OST">
-          <span className="premium-disc" aria-hidden />
-          <div>
-            <strong>12 треков OST</strong>
-            <small>01 Пустая Звезда</small>
-            <small>07 Слом фазы</small>
-            <small>12 Титры Астреи</small>
-          </div>
-        </div>
-        <div className="premium-profile-compare" aria-label="Рамка профиля до и после">
-          <span className="plain-profile">
-            <img src={heroinePortraitSrc("iris")} alt="" loading="lazy" />
-            <small>профиль</small>
-          </span>
-          <span className="founder-profile">
-            <img src={heroinePortraitSrc("iris")} alt="" loading="lazy" />
-            <small>рамка основателя</small>
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Meter({ value, max, tone }: { value: number; max: number; tone: "ally" | "danger" }) {
-  const width = `${Math.max(0, Math.min(100, (value / max) * 100))}%`;
-  return (
-    <div className={`meter ${tone}`}>
-      <span style={{ width }} />
-    </div>
-  );
-}
-
 function CombatTacticsPanel({
   battle,
   intent,
@@ -5199,22 +4295,6 @@ function getRewardOptions(account: AccountState): CardDefinition[] {
   return [0, 1, 2].map((step) => getCard(rewardPool[(offset + step * 2) % rewardPool.length]));
 }
 
-function cardArtSrc(card: CardDefinition): string {
-  if (card.art) {
-    return assetPath(card.art);
-  }
-  if (card.heroineId) {
-    return heroinePortraitSrc(card.heroineId);
-  }
-  if (card.type === "attack") {
-    return assetPath("assets/generated/starlit-covenant-enemy-sheet-codex.png");
-  }
-  if (card.id === "barrier" || card.id === "guard_stance" || card.id === "respite") {
-    return assetPath("assets/portrait-pattern.png");
-  }
-  return assetPath("assets/generated/starlit-covenant-key-art-codex.png");
-}
-
 function completeNode(account: AccountState, node: CampaignNode, isBoss: boolean, cardId?: string): AccountState {
   const cardAdded = Boolean(cardId);
   const accountWithCard = cardId ? awardCardToLibrary(account, cardId, true) : account;
@@ -5281,6 +4361,72 @@ function playSfx(settings: UserSettings, kind: "tap" | "start" | "card" | "rewar
   window.setTimeout(() => {
     void context.close();
   }, 420);
+}
+
+interface AmbientAudioHandle {
+  context: AudioContext;
+  gain: GainNode;
+  oscillators: OscillatorNode[];
+}
+
+function useAmbientMusic(volume: number) {
+  const audioRef = useRef<AmbientAudioHandle | null>(null);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+
+  useEffect(() => {
+    function startAmbientMusic() {
+      if (audioRef.current || volumeRef.current <= 0) {
+        return;
+      }
+      const audioWindow = window as Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
+      const AudioContextClass = window.AudioContext || audioWindow.webkitAudioContext;
+      if (!AudioContextClass) {
+        return;
+      }
+
+      const context = new AudioContextClass();
+      const gain = context.createGain();
+      gain.gain.value = Math.pow(volumeRef.current / 100, 2) * 0.018;
+      gain.connect(context.destination);
+      const oscillators = [110, 164.81, 220].map((frequency, index) => {
+        const oscillator = context.createOscillator();
+        const voiceGain = context.createGain();
+        oscillator.type = index === 1 ? "triangle" : "sine";
+        oscillator.frequency.value = frequency;
+        oscillator.detune.value = index === 2 ? -8 : index * 4;
+        voiceGain.gain.value = index === 0 ? 0.45 : 0.22;
+        oscillator.connect(voiceGain);
+        voiceGain.connect(gain);
+        oscillator.start();
+        return oscillator;
+      });
+      audioRef.current = { context, gain, oscillators };
+      void context.resume();
+    }
+
+    window.addEventListener("pointerdown", startAmbientMusic, { passive: true });
+    window.addEventListener("keydown", startAmbientMusic);
+    return () => {
+      window.removeEventListener("pointerdown", startAmbientMusic);
+      window.removeEventListener("keydown", startAmbientMusic);
+      const audio = audioRef.current;
+      if (audio) {
+        audio.oscillators.forEach((oscillator) => oscillator.stop());
+        void audio.context.close();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) {
+      return;
+    }
+    const target = volume <= 0 ? 0.0001 : Math.pow(volume / 100, 2) * 0.018;
+    audio.gain.gain.setTargetAtTime(target, audio.context.currentTime, 0.08);
+  }, [volume]);
 }
 
 export default App;

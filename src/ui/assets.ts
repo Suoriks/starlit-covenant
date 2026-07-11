@@ -1,14 +1,12 @@
 const baseUrl = import.meta.env.BASE_URL || "/";
 
-export function assetPath(path: string): string {
-  const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-  return `${normalizedBase}${path.replace(/^\/+/, "")}`;
+export function assetPath(path: string, runtimeBase = baseUrl): string {
+  const normalizedBase = runtimeBase.endsWith("/") ? runtimeBase : `${runtimeBase}/`;
+  const optimizedPath = path.replace(/\.png(?=$|[?#])/i, ".webp");
+  return `${normalizedBase}${optimizedPath.replace(/^\/+/, "")}`;
 }
 
-export function cssAssetUrl(path: string): string {
+export function cssAssetUrl(path: string, runtimeBase = baseUrl): string {
   const cleanPath = path.replace(/^\/+/, "");
-  if (baseUrl === "./" || baseUrl === "") {
-    return `url("../${cleanPath}")`;
-  }
-  return `url("${assetPath(cleanPath)}")`;
+  return `url("${assetPath(cleanPath, runtimeBase)}")`;
 }

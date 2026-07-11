@@ -1,139 +1,63 @@
 import type { AppLanguage } from "../game/types";
 import { ruEnDictionary } from "./ruEnDictionary.generated";
+import { ruEnOverrides } from "./ruEnOverrides";
 
 const cyrillicPattern = /[А-Яа-яЁё]/;
-const textOriginals = new WeakMap<Text, string>();
-const attrOriginals = new WeakMap<Element, Map<string, string>>();
 const cache = new Map<string, string>();
-const translatableAttributes = ["aria-label", "title", "alt"];
-const sortedDictionaryEntries = Object.entries(ruEnDictionary)
+const translationDictionary: Record<string, string> = { ...ruEnDictionary, ...ruEnOverrides };
+const sortedDictionaryEntries = Object.entries(translationDictionary)
   .filter(([source]) => source.length >= 3 && cyrillicPattern.test(source))
   .sort((left, right) => right[0].length - left[0].length);
+const dynamicTemplateEntries = compileDynamicTemplateEntries();
 
-let observer: MutationObserver | null = null;
 let activeLanguage: AppLanguage = "ru";
-let pending = false;
 
-export function syncDomLanguage(root: HTMLElement | null, language: AppLanguage): () => void {
+/**
+ * Set by the App before React creates the next element tree. Translation now
+ * happens while JSX is rendered (see the Vite Babel transform), never by
+ * rewriting DOM nodes after React has committed them.
+ */
+export function setI18nLanguage(language: AppLanguage): void {
   activeLanguage = language;
-  observer?.disconnect();
-  observer = null;
-
-  if (!root) {
-    return () => undefined;
-  }
-
-  if (language === "ru") {
-    restoreNode(root);
-    return () => undefined;
-  }
-
-  translateNode(root);
-  observer = new MutationObserver(() => {
-    if (pending || activeLanguage !== "en") {
-      return;
-    }
-    pending = true;
-    window.requestAnimationFrame(() => {
-      pending = false;
-      if (activeLanguage === "en") {
-        translateNode(root);
-      }
-    });
-  });
-  observer.observe(root, {
-    attributes: true,
-    attributeFilter: translatableAttributes,
-    characterData: true,
-    childList: true,
-    subtree: true
-  });
-
-  return () => observer?.disconnect();
 }
 
-function translateNode(node: Node): void {
-  if (node.nodeType === Node.TEXT_NODE) {
-    translateTextNode(node as Text);
-    return;
-  }
-
-  if (node.nodeType !== Node.ELEMENT_NODE) {
-    return;
-  }
-
-  const element = node as Element;
-  translateAttributes(element);
-
-  for (const child of Array.from(element.childNodes)) {
-    translateNode(child);
+export function syncDocumentLanguage(language: AppLanguage): void {
+  if (typeof document !== "undefined") {
+    document.documentElement.lang = language;
   }
 }
 
-function restoreNode(node: Node): void {
-  if (node.nodeType === Node.TEXT_NODE) {
-    const original = textOriginals.get(node as Text);
-    if (original !== undefined) {
-      (node as Text).nodeValue = original;
-    }
-    return;
+export function localizeValue<T>(value: T): T {
+  if (activeLanguage !== "en") {
+    return value;
   }
-
-  if (node.nodeType !== Node.ELEMENT_NODE) {
-    return;
+  if (typeof value === "string") {
+    return translateRussianToEnglish(value) as T;
   }
-
-  const element = node as Element;
-  const originals = attrOriginals.get(element);
-  if (originals) {
-    for (const [name, value] of originals) {
-      element.setAttribute(name, value);
-    }
+  if (Array.isArray(value)) {
+    return value.map((entry) => localizeValue(entry)) as T;
   }
-
-  for (const child of Array.from(element.childNodes)) {
-    restoreNode(child);
-  }
+  return value;
 }
 
-function translateTextNode(node: Text): void {
-  const value = textOriginals.get(node) ?? node.nodeValue ?? "";
-  if (!cyrillicPattern.test(value)) {
-    return;
+export function localizeTemplate(pattern: string, segments: string[], values: unknown[]): string {
+  const source = segments.reduce(
+    (result, segment, index) => `${result}${index > 0 ? stringifyLocalizedValue(values[index - 1]) : ""}${segment}`,
+    ""
+  );
+  if (activeLanguage !== "en") {
+    return source;
   }
-  if (!textOriginals.has(node)) {
-    textOriginals.set(node, value);
+
+  const translatedPattern = translationDictionary[pattern];
+  if (!translatedPattern) {
+    return translateRussianToEnglish(source);
   }
-  node.nodeValue = translateRussianToEnglish(value);
+  const interpolated = interpolateTranslatedTemplate(translatedPattern, values);
+  return interpolated ?? translateRussianToEnglish(source);
 }
 
-function translateAttributes(element: Element): void {
-  for (const name of translatableAttributes) {
-    const value = getOriginalAttribute(element, name);
-    if (!value || !cyrillicPattern.test(value)) {
-      continue;
-    }
-    setOriginalAttribute(element, name, value);
-    element.setAttribute(name, translateRussianToEnglish(value));
-  }
-}
-
-function getOriginalAttribute(element: Element, name: string): string | null {
-  return attrOriginals.get(element)?.get(name) ?? element.getAttribute(name);
-}
-
-function setOriginalAttribute(element: Element, name: string, value: string): void {
-  let originals = attrOriginals.get(element);
-  if (!originals) {
-    originals = new Map();
-    attrOriginals.set(element, originals);
-  }
-  if (!originals.has(name)) {
-    originals.set(name, value);
-  }
-}
-
-function translateRussianToEnglish(value: string): string {
+export function translateRussianToEnglish(value: string): string {
   const cached = cache.get(value);
   if (cached !== undefined) {
     return cached;
@@ -142,8 +66,11 @@ function translateRussianToEnglish(value: string): string {
   const leading = value.match(/^\s*/)?.[0] ?? "";
   const trailing = value.match(/\s*$/)?.[0] ?? "";
   const body = value.trim().replace(/\s+/g, " ");
-  let translated: string = ruEnDictionary[body as keyof typeof ruEnDictionary] ?? "";
+  let translated: string = translationDictionary[body] ?? "";
 
+  if (!translated) {
+    translated = applyDynamicTemplateTranslations(body);
+  }
   if (!translated) {
     translated = applyRegexTranslations(body);
   }
@@ -160,6 +87,60 @@ function translateRussianToEnglish(value: string): string {
   const result = `${leading}${translated}${trailing}`;
   cache.set(value, result);
   return result;
+}
+
+function stringifyLocalizedValue(value: unknown): string {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  return String(localizeValue(value));
+}
+
+function interpolateTranslatedTemplate(pattern: string, values: unknown[]): string | null {
+  let output = "";
+  let cursor = 0;
+  let valueIndex = 0;
+
+  while (cursor < pattern.length) {
+    const opening = pattern.indexOf("${", cursor);
+    if (opening < 0) {
+      output += pattern.slice(cursor);
+      break;
+    }
+    output += pattern.slice(cursor, opening);
+    let index = opening + 2;
+    let depth = 1;
+    let quote = "";
+    let escaped = false;
+    for (; index < pattern.length && depth > 0; index += 1) {
+      const character = pattern[index];
+      if (quote) {
+        if (escaped) {
+          escaped = false;
+        } else if (character === "\\") {
+          escaped = true;
+        } else if (character === quote) {
+          quote = "";
+        }
+        continue;
+      }
+      if (character === '"' || character === "'" || character === "`") {
+        quote = character;
+      } else if (character === "{") {
+        depth += 1;
+      } else if (character === "}") {
+        depth -= 1;
+      }
+    }
+    if (depth !== 0 || valueIndex >= values.length) {
+      return null;
+    }
+    output += stringifyLocalizedValue(values[valueIndex]);
+    valueIndex += 1;
+    cursor = index;
+  }
+
+  return valueIndex === values.length ? output : null;
 }
 
 function applyRegexTranslations(value: string): string {
@@ -190,7 +171,8 @@ function applyRegexTranslations(value: string): string {
     [/^Дубликат \+(\d+)$/i, (_match, amount) => `Duplicate +${amount}`],
     [/^\+(\d+) ОЗ$/i, (_match, amount) => `+${amount} HP`],
     [/^-(\d+) ОЗ$/i, (_match, amount) => `-${amount} HP`],
-    [/^ОЗ (\d+) \/ броня (\d+)$/i, (_match, hp, armor) => `HP ${hp} / armor ${armor}`]
+    [/^ОЗ (\d+) \/ броня (\d+)$/i, (_match, hp, armor) => `HP ${hp} / armor ${armor}`],
+    [/^: исправлено полей — (\d+)$/i, (_match, count) => `: ${count} fields repaired`]
   ];
 
   for (const [pattern, replacer] of replacements) {
@@ -203,8 +185,95 @@ function applyRegexTranslations(value: string): string {
   return "";
 }
 
+interface ParsedTemplatePattern {
+  segments: string[];
+  expressions: string[];
+}
+
+interface DynamicTemplateEntry {
+  matcher: RegExp;
+  sourceExpressions: string[];
+  target: ParsedTemplatePattern;
+  specificity: number;
+}
+
+function compileDynamicTemplateEntries(): DynamicTemplateEntry[] {
+  const entries: DynamicTemplateEntry[] = [];
+  for (const [source, target] of Object.entries(translationDictionary)) {
+    if (!source.includes("${") || !cyrillicPattern.test(source)) continue;
+    const parsedSource = parseTemplatePattern(source);
+    const parsedTarget = parseTemplatePattern(target);
+    if (!parsedSource || !parsedTarget || parsedSource.expressions.length === 0) continue;
+    const matcherSource = parsedSource.segments
+      .map((segment, index) => `${escapeRegExp(segment)}${index < parsedSource.expressions.length ? "(.*?)" : ""}`)
+      .join("");
+    entries.push({
+      matcher: new RegExp(`^${matcherSource}$`, "u"),
+      sourceExpressions: parsedSource.expressions,
+      target: parsedTarget,
+      specificity: parsedSource.segments.reduce((total, segment) => total + segment.length, 0)
+    });
+  }
+  return entries.sort((left, right) => right.specificity - left.specificity);
+}
+
+function applyDynamicTemplateTranslations(value: string): string {
+  for (const entry of dynamicTemplateEntries) {
+    const match = value.match(entry.matcher);
+    if (!match) continue;
+    const captures = match.slice(1).map((capture) => translateRussianToEnglish(capture));
+    return entry.target.segments.reduce((output, segment, index) => {
+      if (index >= entry.target.expressions.length) return output + segment;
+      const expression = entry.target.expressions[index];
+      const sourceIndex = entry.sourceExpressions.indexOf(expression);
+      const captureIndex = sourceIndex >= 0 ? sourceIndex : index;
+      return `${output}${segment}${captures[captureIndex] ?? ""}`;
+    }, "");
+  }
+  return "";
+}
+
+function parseTemplatePattern(pattern: string): ParsedTemplatePattern | null {
+  const segments: string[] = [];
+  const expressions: string[] = [];
+  let cursor = 0;
+  while (cursor < pattern.length) {
+    const opening = pattern.indexOf("${", cursor);
+    if (opening < 0) {
+      segments.push(pattern.slice(cursor));
+      return { segments, expressions };
+    }
+    segments.push(pattern.slice(cursor, opening));
+    let index = opening + 2;
+    let depth = 1;
+    let quote = "";
+    let escaped = false;
+    for (; index < pattern.length && depth > 0; index += 1) {
+      const character = pattern[index];
+      if (quote) {
+        if (escaped) escaped = false;
+        else if (character === "\\") escaped = true;
+        else if (character === quote) quote = "";
+        continue;
+      }
+      if (character === '"' || character === "'" || character === "`") quote = character;
+      else if (character === "{") depth += 1;
+      else if (character === "}") depth -= 1;
+    }
+    if (depth !== 0) return null;
+    expressions.push(pattern.slice(opening + 2, index - 1).trim());
+    cursor = index;
+  }
+  segments.push("");
+  return { segments, expressions };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function applyPhraseTranslations(value: string): string {
-  let translated = value;
+  let translated = value.replace(/Фокуса/g, "Focus");
   for (const [source, target] of sortedDictionaryEntries) {
     if (translated.includes(source)) {
       translated = translated.split(source).join(target);

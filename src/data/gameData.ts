@@ -610,7 +610,7 @@ export const enemyDefinitions: EnemyDefinition[] = [
     reward: { stella: 60, crystals: 160, tickets: 1, cardChoice: true },
     intents: [
       { label: "Кометный поклон", damage: 7 },
-      { label: "Пепельная метка", damage: 4, weak: 1 },
+      { label: "Пепельная метка", damage: 4, weak: 1, burn: 2 },
       { label: "Две орбиты", damage: 4, hits: 2 },
       { label: "Пепельный плащ", shield: 7 }
     ]
@@ -626,7 +626,7 @@ export const enemyDefinitions: EnemyDefinition[] = [
     reward: { stella: 140, crystals: 300, tickets: 1, cardChoice: true },
     intents: [
       { label: "Кометный поклон", damage: 9 },
-      { label: "Пепельная метка", damage: 5, weak: 1 },
+      { label: "Пепельная метка", damage: 5, weak: 1, burn: 2 },
       { label: "Две орбиты", damage: 5, hits: 2 },
       { label: "Плащ перигелия", shield: 12 }
     ]

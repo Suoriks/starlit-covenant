@@ -1,4 +1,7 @@
 import { createCombat, getEnemy } from "./combat";
+import { applyRosterBonuses } from "./rosterCombat";
+import { applyBossPhaseEnergyPenalty } from "./bossPhase";
+import { applyEnergyPenalty } from "./energyPenalty";
 import type {
   AccountState,
   ActFourBossDefinition,
@@ -19,17 +22,20 @@ export const ACT_FOUR_BOSS_STARTING_BURN = 2;
 
 export function createActFourCombat(node: ActFourNode, account: AccountState): CombatState {
   const base = createCombat(node.enemyId, account.deck, account.campaignIndex + account.completedActFourNodes.length + 271);
-  return {
-    ...base,
-    maxEnergy: base.maxEnergy + ACT_FOUR_STARTING_ENERGY,
-    energy: base.energy + ACT_FOUR_STARTING_ENERGY,
-    shield: base.shield + ACT_FOUR_STARTING_SHIELD,
-    log: [
-      `Act IV: ${node.title}.`,
-      `${node.combatRule.title}: стартовая орбита дает +${ACT_FOUR_STARTING_SHIELD} щита и +${ACT_FOUR_STARTING_ENERGY} энергию.`,
-      ...base.log
-    ].slice(-8)
-  };
+  return applyRosterBonuses(
+    {
+      ...base,
+      maxEnergy: base.maxEnergy + ACT_FOUR_STARTING_ENERGY,
+      energy: base.energy + ACT_FOUR_STARTING_ENERGY,
+      shield: base.shield + ACT_FOUR_STARTING_SHIELD,
+      log: [
+        `Act IV: ${node.title}.`,
+        `${node.combatRule.title}: стартовая орбита дает +${ACT_FOUR_STARTING_SHIELD} щита и +${ACT_FOUR_STARTING_ENERGY} энергию.`,
+        ...base.log
+      ].slice(-8)
+    },
+    account
+  );
 }
 
 export function getActFourReward(node: ActFourNode): RewardBundle {
@@ -38,20 +44,23 @@ export function getActFourReward(node: ActFourNode): RewardBundle {
 
 export function createActFourBossCombat(boss: ActFourBossDefinition, account: AccountState): CombatState {
   const base = createCombat(boss.enemyId, account.deck, account.campaignIndex + account.completedActFourNodes.length + 371);
-  return {
-    ...base,
-    maxEnergy: base.maxEnergy + ACT_FOUR_STARTING_ENERGY,
-    energy: base.energy + ACT_FOUR_STARTING_ENERGY,
-    enemyShield: base.enemyShield + ACT_FOUR_BOSS_STARTING_SHIELD,
-    enemyBurn: base.enemyBurn + ACT_FOUR_BOSS_STARTING_BURN,
-    bossPhaseId: "approach",
-    bossPhaseTriggeredIds: ["approach"],
-    log: [
-      `Act IV finale: ${boss.title}.`,
-      `Фаза кометы: ${boss.phaseRules[0].title}. Сестра начинает с +${ACT_FOUR_BOSS_STARTING_SHIELD} щита и ${ACT_FOUR_BOSS_STARTING_BURN} Горения.`,
-      ...base.log
-    ].slice(-8)
-  };
+  return applyRosterBonuses(
+    {
+      ...base,
+      maxEnergy: base.maxEnergy + ACT_FOUR_STARTING_ENERGY,
+      energy: base.energy + ACT_FOUR_STARTING_ENERGY,
+      enemyShield: base.enemyShield + ACT_FOUR_BOSS_STARTING_SHIELD,
+      enemyBurn: base.enemyBurn + ACT_FOUR_BOSS_STARTING_BURN,
+      bossPhaseId: "approach",
+      bossPhaseTriggeredIds: ["approach"],
+      log: [
+        `Act IV finale: ${boss.title}.`,
+        `Фаза кометы: ${boss.phaseRules[0].title}. Сестра начинает с +${ACT_FOUR_BOSS_STARTING_SHIELD} щита и ${ACT_FOUR_BOSS_STARTING_BURN} Горения.`,
+        ...base.log
+      ].slice(-8)
+    },
+    account
+  );
 }
 
 export function applyActFourAfterEndTurn(node: ActFourNode | null, previous: CombatState, next: CombatState): CombatState {
@@ -86,12 +95,11 @@ export function applyActFourAfterEndTurn(node: ActFourNode | null, previous: Com
       };
     }
 
-    return {
+    return applyEnergyPenalty(previous, {
       ...next,
       playerFocus: Math.min(5, next.playerFocus + ACT_FOUR_TAILWIND_FOCUS),
-      nextTurnEnergyPenalty: Math.max(next.nextTurnEnergyPenalty, 1),
       log: [...next.log, `Попутный жар: осторожный ход дает +${ACT_FOUR_TAILWIND_FOCUS} Фокус, но следующий ход теряет 1 энергию.`].slice(-8)
-    };
+    }, 1, `act4-tailwind:${previous.enemyId}:${previous.turn}`);
   }
 
   return next;
@@ -99,6 +107,9 @@ export function applyActFourAfterEndTurn(node: ActFourNode | null, previous: Com
 
 export function applyActFourBossPhaseRules(boss: ActFourBossDefinition, previous: CombatState, next: CombatState): CombatState {
   if (previous.enemyId !== boss.enemyId || next.enemyId !== boss.enemyId) {
+    return next;
+  }
+  if (next.phase === "lost" || next.playerHp <= 0) {
     return next;
   }
 
@@ -116,17 +127,16 @@ export function applyActFourBossPhaseRules(boss: ActFourBossDefinition, previous
     const phaseInterruptedVictory = tuned.phase === "won";
     const prePhaseHp = phaseInterruptedVictory ? Math.max(1, tuned.enemyHp) : tuned.enemyHp;
     const enemyHp = Math.max(0, prePhaseHp - (rule.selfDamage ?? 0));
-    tuned = {
+    tuned = applyBossPhaseEnergyPenalty(previous, {
       ...tuned,
       phase: enemyHp <= 0 ? "won" : phaseInterruptedVictory ? "player" : tuned.phase,
       enemyHp,
       enemyShield: tuned.enemyShield + rule.shield,
       enemyBurn: Math.min(10, tuned.enemyBurn + (rule.burn ?? 0)),
-      nextTurnEnergyPenalty: Math.max(tuned.nextTurnEnergyPenalty, rule.energyPenalty),
       bossPhaseId: rule.id,
       bossPhaseTriggeredIds: Array.from(triggered),
       log: [...tuned.log, `Фаза кометы: ${rule.title}. ${rule.effect}`].slice(-8)
-    };
+    }, rule.energyPenalty, rule.id);
   }
 
   return crossedRules.length > 0 ? tuned : next;

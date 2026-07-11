@@ -26,7 +26,7 @@ export function summarizeCombatMoment(
   previousChain: string[] = []
 ): CombatMoment | null {
   const playedCard = previous.hand.find((card) => card.instanceId === playedInstanceId);
-  if (!playedCard || next.hand.length >= previous.hand.length) {
+  if (!playedCard || next.hand.some((card) => card.instanceId === playedInstanceId)) {
     return null;
   }
 

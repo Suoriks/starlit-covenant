@@ -823,7 +823,8 @@ describe("progression engine", () => {
     expect(echoed.log.join(" ")).toContain("Эхо Фокуса");
 
     const starved = applyActThreeAfterEndTurn(dive, { ...battle, playerFocus: 0 }, nextTurn);
-    expect(starved.energy).toBe(3);
+    expect(starved.energy).toBe(4);
+    expect(starved.nextTurnEnergyPenalty).toBe(1);
   });
 
   it("completes the first Act III dive once and persists its reward ledger", () => {
