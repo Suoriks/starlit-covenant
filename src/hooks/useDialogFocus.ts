@@ -1,9 +1,16 @@
 import { useEffect, useRef } from "react";
 
-export function useDialogFocus<T extends HTMLElement>(onClose: () => void) {
+interface DialogFocusOptions {
+  initialFocusSelector?: string;
+  restoreFocusSelector?: string;
+}
+
+export function useDialogFocus<T extends HTMLElement>(onClose: () => void, options: DialogFocusOptions = {}) {
   const dialogRef = useRef<T>(null);
   const onCloseRef = useRef(onClose);
+  const optionsRef = useRef(options);
   onCloseRef.current = onClose;
+  optionsRef.current = options;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -15,7 +22,10 @@ export function useDialogFocus<T extends HTMLElement>(onClose: () => void) {
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusableSelector = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex='-1'])";
     const focusable = () => Array.from(dialogElement.querySelectorAll<HTMLElement>(focusableSelector));
-    (focusable()[0] ?? dialogElement).focus();
+    const requestedInitialFocus = optionsRef.current.initialFocusSelector
+      ? dialogElement.querySelector<HTMLElement>(optionsRef.current.initialFocusSelector)
+      : null;
+    (requestedInitialFocus ?? focusable()[0] ?? dialogElement).focus();
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -46,7 +56,29 @@ export function useDialogFocus<T extends HTMLElement>(onClose: () => void) {
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      previouslyFocused?.focus();
+      const restoreSelector = optionsRef.current.restoreFocusSelector;
+      if (restoreSelector) {
+        window.setTimeout(() => {
+          const activeElement = document.activeElement;
+          if (
+            activeElement instanceof HTMLElement &&
+            activeElement !== document.body &&
+            activeElement.isConnected
+          ) {
+            return;
+          }
+          const fallback = document.querySelector<HTMLElement>(restoreSelector);
+          if (fallback) {
+            fallback.focus();
+          } else if (previouslyFocused?.isConnected) {
+            previouslyFocused.focus();
+          }
+        }, 0);
+        return;
+      }
+      if (previouslyFocused?.isConnected) {
+        previouslyFocused.focus();
+      }
     };
   }, []);
 

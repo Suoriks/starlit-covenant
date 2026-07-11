@@ -3,7 +3,7 @@ const path = require("node:path");
 const { chromium } = require("playwright");
 
 const root = path.resolve(__dirname, "..");
-const outDir = path.join(root, "store_assets", "screenshots");
+const outDir = path.resolve(root, process.env.STARLIT_SCREENSHOT_OUT_DIR || path.join("store_assets", "screenshots"));
 const baseUrl = process.env.STARLIT_SCREENSHOT_URL || "http://127.0.0.1:5174";
 
 async function main() {
@@ -19,16 +19,18 @@ async function main() {
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.goto(baseUrl, { waitUntil: "networkidle" });
-  await clickByText(page, "Сброс|Reset");
-  await clickByText(page, "Скрыть");
+  await resetShowcaseState(page);
   await clickByText(page, "^EN$");
   await menuShot(page, "09_language_switch_menu.png");
   await clickByText(page, "^RU$");
   await shot(page, "04_campaign_route.png");
 
   await seedBossShowcase(page);
+  await page.locator(".confrontation-actions .primary-action").first().click();
+  await page.locator(".vn-scene").waitFor({ state: "visible", timeout: 3_000 });
   await shot(page, "05_visual_novel_confrontation.png");
-  await clickByText(page, "Войти в сердце башни");
+  await drainVisualNovel(page);
+  await page.locator(".combat-grid").waitFor({ state: "visible", timeout: 5_000 });
   await clickCard(page, "Слабое место");
   await clickCard(page, "Лунный Разрез");
   await shot(page, "01_boss_combat_result.png");
@@ -72,6 +74,42 @@ async function clickCard(page, name) {
   await page.waitForTimeout(240);
 }
 
+async function resetShowcaseState(page) {
+  await drainVisualNovel(page);
+  await clickByText(page, "Сброс|Reset");
+  const confirmation = page.locator(".reset-confirm-modal .danger-action").first();
+  await confirmation.waitFor({ state: "visible", timeout: 3_000 });
+  await confirmation.click();
+  await page.waitForTimeout(180);
+  await drainVisualNovel(page);
+  await clickIfVisible(page, page.locator(".tutorial-panel .ghost-action").first());
+  await clickIfVisible(page, page.locator(".undo-reset-toast .icon-button").first());
+}
+
+async function drainVisualNovel(page) {
+  for (let step = 0; step < 12; step += 1) {
+    const scene = page.locator(".vn-scene").first();
+    if (!(await scene.isVisible().catch(() => false))) {
+      return;
+    }
+    const skip = scene.locator(".vn-scene__skip").first();
+    const primary = scene.locator(".vn-scene__button--primary").first();
+    const target = (await skip.isVisible().catch(() => false)) ? skip : primary;
+    await target.click();
+    await page.waitForTimeout(120);
+  }
+  throw new Error("Visual-novel overlay did not close after 12 actions.");
+}
+
+async function clickIfVisible(page, locator) {
+  if (await locator.isVisible().catch(() => false)) {
+    await locator.click();
+    await page.waitForTimeout(120);
+    return true;
+  }
+  return false;
+}
+
 async function seedBossShowcase(page) {
   await page.evaluate(() => {
     const saveKey = "starlit-covenant-save-v1";
@@ -79,7 +117,8 @@ async function seedBossShowcase(page) {
     if (!raw) {
       throw new Error("No save found to seed showcase state.");
     }
-    const account = JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    const account = parsed?.account ?? parsed;
     account.tutorialStep = 4;
     account.tutorialCompleted = true;
     account.campaignIndex = 9;
@@ -147,7 +186,12 @@ async function seedBossShowcase(page) {
       cardsAdded: 4,
       eventsResolved: 2
     };
-    window.localStorage.setItem(saveKey, JSON.stringify(account));
+    if (parsed?.account) {
+      parsed.account = account;
+      window.localStorage.setItem(saveKey, JSON.stringify(parsed));
+    } else {
+      window.localStorage.setItem(saveKey, JSON.stringify(account));
+    }
   });
   await page.reload({ waitUntil: "networkidle" });
 }

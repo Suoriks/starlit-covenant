@@ -178,6 +178,12 @@ const summary = {
   maxHandCards: 0,
   animationNamesSeen: [],
   tabsVisited: [],
+  visualNovelScenesSeen: [],
+  visualNovelBeatsSeen: {},
+  visualNovelScenesCompleted: 0,
+  visualNovelScreenshots: [],
+  tutorialSkipped: false,
+  battleStartProof: [],
   minPlayerHp: null,
   minEnemyHp: null,
   lastState: null,
@@ -186,6 +192,9 @@ const summary = {
   warnings: [],
   verdict: null
 };
+
+let previousCombatVisible = false;
+let previousVisualNovelSceneId = "";
 
 async function main() {
   await fs.mkdir(outDir, { recursive: true });
@@ -210,6 +219,7 @@ async function main() {
     await captureHealthScreenshot(page, "start.png", "start");
 
     if (resetAtStart) {
+      await skipBlockingVisualNovel(page, "dismiss the current VN scene before opening reset");
       await clickLocator(page, page.locator(".reset-button").first(), "open reset save control through UI", 0, {
         text: "reset-button",
         kind: "button"
@@ -225,11 +235,16 @@ async function main() {
       await sleep(randInt(300, 650));
     }
 
-    const russianUiSelected = await maybeClickButton(page, /^RU$/i, "normalize playtest selectors to the Russian UI");
-    if (!russianUiSelected) {
-      throw new Error("Could not select the Russian UI required by the playtest selectors.");
+    const visualNovelBlocksNavigation = await page.locator(".vn-scene").first().isVisible().catch(() => false);
+    if (visualNovelBlocksNavigation) {
+      await log("ui_normalization_deferred", { reason: "visual novel overlay is active" });
+    } else {
+      const russianUiSelected = await maybeClickButton(page, /^RU$/i, "normalize playtest selectors to the Russian UI");
+      if (!russianUiSelected) {
+        throw new Error("Could not select the Russian UI required by the playtest selectors.");
+      }
+      await sleep(randInt(180, 320));
     }
-    await sleep(randInt(180, 320));
 
     const capturedMilestones = new Set();
     let staleCount = 0;
@@ -376,6 +391,8 @@ async function collectState(page) {
         _actFourBossPanel: button.closest(".act-four-boss-panel"),
         _operationCard: button.closest(".operation-card"),
         _rewardCard: button.closest(".reward-card"),
+        _visualNovel: button.closest(".vn-scene"),
+        _tutorialPanel: button.closest(".tutorial-panel"),
         _summonRollCount: button.getAttribute("data-summon-roll"),
         index,
         domIndex,
@@ -385,7 +402,7 @@ async function collectState(page) {
         rect: rectOf(button),
         inViewport: inViewport(button)
       }))
-      .map(({ _element, _contract, _prepChoice, _routeEventChoice, _routeEventPanel, _actThreeRouteEventChoice, _actThreeRouteEventPanel, _actThreeNode, _actThreeBossPanel, _actFourNode, _actFourBossPanel, _operationCard, _rewardCard, _summonRollCount, ...entry }) => {
+      .map(({ _element, _contract, _prepChoice, _routeEventChoice, _routeEventPanel, _actThreeRouteEventChoice, _actThreeRouteEventPanel, _actThreeNode, _actThreeBossPanel, _actFourNode, _actFourBossPanel, _operationCard, _rewardCard, _visualNovel, _tutorialPanel, _summonRollCount, ...entry }) => {
         const topElement = document.elementFromPoint(entry.rect.centerX, entry.rect.centerY);
         return {
           ...entry,
@@ -488,6 +505,22 @@ async function collectState(page) {
                 text: _rewardCard.textContent.replace(/\s+/g, " ").trim()
               }
             : null,
+          insideVisualNovel: Boolean(_visualNovel),
+          visualNovelAction: _visualNovel
+            ? _element.classList.contains("vn-scene__skip")
+              ? "skip"
+              : _element.classList.contains("vn-scene__button--primary")
+                ? "advance"
+                : _element.classList.contains("vn-scene__button--secondary")
+                  ? "back"
+                  : "other"
+            : "",
+          insideTutorial: Boolean(_tutorialPanel),
+          tutorialAction: _tutorialPanel
+            ? _element.classList.contains("ghost-action")
+              ? "skip"
+              : "cta"
+            : "",
           summonRollCount: Number(_summonRollCount ?? 0) || 0,
           clickableAtCenter: topElement === _element || _element.contains(topElement)
         };
@@ -1104,6 +1137,32 @@ async function collectState(page) {
           inViewport: inViewport(operationPayoffElement)
         }
       : { visible: false, id: "", rank: 0, score: 0, readiness: 0, gate: "", firstClear: false, endgame: false, text: "", rect: null, inViewport: false };
+    const visualNovelElement = document.querySelector(".vn-scene");
+    const visualNovelProgress = visualNovelElement?.querySelector(".vn-scene__progress");
+    const visualNovel = visualNovelElement && isVisible(visualNovelElement)
+      ? {
+          visible: true,
+          sceneId: visualNovelElement.getAttribute("data-scene-id") ?? "",
+          title: textOf(".vn-scene__header h2", visualNovelElement),
+          speaker: textOf(".vn-scene__speaker", visualNovelElement),
+          beatText: textOf(".vn-scene__speech blockquote", visualNovelElement),
+          beat: Number(visualNovelProgress?.getAttribute("aria-valuenow") ?? 0) || 0,
+          totalBeats: Number(visualNovelProgress?.getAttribute("aria-valuemax") ?? 0) || 0,
+          primaryText: buttonData.find((button) => button.insideVisualNovel && button.visualNovelAction === "advance")?.text ?? "",
+          canSkip: buttonData.some((button) => button.insideVisualNovel && button.visualNovelAction === "skip" && !button.disabled),
+          text: visualNovelElement.textContent.replace(/\s+/g, " ").trim().slice(0, 1600),
+          rect: rectOf(visualNovelElement)
+        }
+      : { visible: false, sceneId: "", title: "", speaker: "", beatText: "", beat: 0, totalBeats: 0, primaryText: "", canSkip: false, text: "", rect: null };
+    const tutorialElement = document.querySelector(".tutorial-panel");
+    const tutorial = tutorialElement && isVisible(tutorialElement)
+      ? {
+          visible: true,
+          step: tutorialElement.getAttribute("data-tutorial-step") ?? "",
+          canSkip: buttonData.some((button) => button.insideTutorial && button.tutorialAction === "skip" && !button.disabled),
+          text: tutorialElement.textContent.replace(/\s+/g, " ").trim().slice(0, 1000)
+        }
+      : { visible: false, step: "", canSkip: false, text: "" };
     const panelData = (selector) => {
       const element = document.querySelector(selector);
       return element && isVisible(element)
@@ -1166,6 +1225,8 @@ async function collectState(page) {
       summonRatesModal,
       operationsPanel,
       operationPayoff,
+      visualNovel,
+      tutorial,
       actTwoVisible: isVisible(document.querySelector(".act-two-panel")),
       eventVisible: isVisible(document.querySelector(".event-panel")),
       confrontationVisible: isVisible(document.querySelector(".confrontation-scene")),
@@ -1208,16 +1269,50 @@ async function collectState(page) {
 }
 
 function chooseAction(state, step) {
-  const buttons = state.visibleButtons.filter((button) => !button.disabled);
+  const allButtons = state.visibleButtons.filter((button) => !button.disabled);
+  const buttons = state.visualNovel?.visible
+    ? allButtons.filter((button) => button.insideVisualNovel)
+    : allButtons;
   const byText = (pattern) => buttons.find((button) => pattern.test(button.text));
 
   if (state.activeTab && !summary.tabsVisited.includes(state.activeTab)) {
     summary.tabsVisited.push(state.activeTab);
   }
 
+  if (state.visualNovel?.visible) {
+    const advance = buttons.find((button) => button.visualNovelAction === "advance");
+    if (advance) {
+      return {
+        kind: "buttonExactIndex",
+        buttonIndex: advance.index,
+        reason: `advance blocking VN scene ${state.visualNovel.sceneId || "unknown"} at beat ${state.visualNovel.beat}/${state.visualNovel.totalBeats}`
+      };
+    }
+    const skip = buttons.find((button) => button.visualNovelAction === "skip");
+    if (skip) {
+      return {
+        kind: "buttonExactIndex",
+        buttonIndex: skip.index,
+        reason: `skip blocking VN scene ${state.visualNovel.sceneId || "unknown"} because no primary advance is available`
+      };
+    }
+    return { kind: "done", reason: `blocking VN scene ${state.visualNovel.sceneId || "unknown"} has no actionable controls` };
+  }
+
   const ruButton = buttons.find((button) => /^RU$/i.test(button.text));
   if (ruButton && !ruButton.className.split(/\s+/).includes("active")) {
     return { kind: "buttonExactIndex", buttonIndex: ruButton.index, reason: "restore Russian UI required by deterministic selectors" };
+  }
+
+  if (state.tutorial?.visible) {
+    const tutorialSkip = buttons.find((button) => button.insideTutorial && button.tutorialAction === "skip");
+    if (tutorialSkip) {
+      return {
+        kind: "buttonExactIndex",
+        buttonIndex: tutorialSkip.index,
+        reason: `skip tutorial step ${state.tutorial.step || "unknown"} before campaign automation`
+      };
+    }
   }
 
   if (
@@ -1676,6 +1771,16 @@ async function performAction(page, decision, state, step) {
   if (decision.kind === "buttonExactIndex") {
     const buttonState = state.visibleButtons.find((button) => button.index === decision.buttonIndex);
     if (buttonState) {
+      if (state.visualNovel?.visible && !buttonState.insideVisualNovel) {
+        await log("action_skipped", {
+          step,
+          reason: "refused to click an underlying action while the VN overlay is active",
+          decision,
+          button: buttonState.text,
+          sceneId: state.visualNovel.sceneId
+        });
+        return false;
+      }
       const locator = page.locator("button").nth(buttonState.domIndex);
       await clickLocator(page, locator, decision.reason, step, { text: buttonState.text, kind: "button", wasInViewport: buttonState.inViewport });
       recordButtonEffect(buttonState.text, decision.reason, { button: buttonState, state });
@@ -1724,14 +1829,10 @@ async function clickButtonByText(page, text, reason, step) {
 }
 
 function recordButtonEffect(text, reason = "", meta = {}) {
-  if (/Начать бой|Начать финал|Войти|сердце|Держим|спаса/.test(text)) summary.battlesStarted += 1;
-  if (/Начать арбитраж/.test(text)) {
-    summary.battlesStarted += 1;
+  if (meta.button?.insideTutorial && meta.button?.tutorialAction === "skip") {
+    summary.tutorialSkipped = true;
   }
   if (/Начать рейс/.test(text)) {
-    summary.battlesStarted += 1;
-    summary.actTwoContractsStarted += 1;
-    addContractCoverage(summary.actTwoContractsStartedIds, meta.state?.actTwoPrep);
     if (meta.button?.actTwoPrepChoice?.id && !summary.actTwoPrepChoicesSelectedIds.includes(meta.button.actTwoPrepChoice.id)) {
       summary.actTwoPrepChoicesSelectedIds.push(meta.button.actTwoPrepChoice.id);
     }
@@ -1801,21 +1902,6 @@ function recordButtonEffect(text, reason = "", meta = {}) {
   if (/Act II mini-boss reward/i.test(reason) && meta.state?.actTwoMiniBossCombat?.id) {
     addContractCoverage(summary.actTwoMiniBossResolvedIds, { id: meta.state.actTwoMiniBossCombat.id });
   }
-  if (/Начать погружение/.test(text)) {
-    summary.battlesStarted += 1;
-    if (meta.button?.actThreeNode?.id) {
-      addContractCoverage(summary.actThreeNodesStartedIds, { id: meta.button.actThreeNode.id });
-    }
-  }
-  if (/Начать маршрут/.test(text)) {
-    summary.battlesStarted += 1;
-    if (meta.button?.actFourNode?.id) {
-      addContractCoverage(summary.actFourNodesStartedIds, { id: meta.button.actFourNode.id });
-    }
-  }
-  if (/Начать ядро кометы/.test(text)) {
-    summary.battlesStarted += 1;
-  }
   if (/1 призыв|10 призывов/.test(text) || meta.button?.summonRollCount) {
     const rollCount = meta.button?.summonRollCount || (/10 призывов/.test(text) ? 10 : 1);
     summary.summonRollsStarted += 1;
@@ -1865,6 +1951,22 @@ function contractCoverageCount(ids) {
   return new Set(Array.isArray(ids) ? ids.filter(Boolean) : []).size;
 }
 
+async function skipBlockingVisualNovel(page, reason) {
+  const scene = page.locator(".vn-scene").first();
+  if (!(await scene.isVisible().catch(() => false))) {
+    return false;
+  }
+  const skip = scene.locator(".vn-scene__skip").first();
+  const primary = scene.locator(".vn-scene__button--primary").first();
+  const target = (await skip.isVisible().catch(() => false)) ? skip : primary;
+  await clickLocator(page, target, reason, 0, {
+    text: "visual-novel-dismiss",
+    kind: "visual-novel"
+  });
+  await scene.waitFor({ state: "hidden", timeout: 3_000 }).catch(() => undefined);
+  return true;
+}
+
 async function maybeClickButton(page, textOrPattern, reason) {
   const name = textOrPattern instanceof RegExp ? textOrPattern : new RegExp(escapeRegExp(textOrPattern));
   const targetText = textOrPattern instanceof RegExp ? textOrPattern.source : textOrPattern;
@@ -1900,6 +2002,47 @@ async function clickPoint(page, rect, reason, step, target) {
 }
 
 function updateSummaryFromState(state) {
+  if (state.visualNovel?.visible) {
+    const sceneId = state.visualNovel.sceneId || "unknown";
+    if (!summary.visualNovelScenesSeen.includes(sceneId)) {
+      summary.visualNovelScenesSeen.push(sceneId);
+    }
+    summary.visualNovelBeatsSeen[sceneId] = Math.max(
+      summary.visualNovelBeatsSeen[sceneId] ?? 0,
+      state.visualNovel.beat ?? 0
+    );
+    previousVisualNovelSceneId = sceneId;
+  } else if (previousVisualNovelSceneId) {
+    summary.visualNovelScenesCompleted += 1;
+    previousVisualNovelSceneId = "";
+  }
+
+  const enteredCombat = state.inCombat && !previousCombatVisible;
+  if (enteredCombat) {
+    const proof = {
+      scene: state.currentScene?.title ?? "",
+      actTwoContractId: state.actTwoCombatContract?.id ?? "",
+      actTwoMiniBossId: state.actTwoMiniBossCombat?.id ?? "",
+      actThreeNodeId: state.actThreeCombat?.id ?? "",
+      actThreeBossId: state.actThreeBossCombat?.id ?? "",
+      actFourNodeId: state.actFourCombat?.id ?? "",
+      actFourBossId: state.actFourBossCombat?.id ?? ""
+    };
+    summary.battlesStarted += 1;
+    summary.battleStartProof.push(proof);
+    if (proof.actTwoContractId) {
+      addContractCoverage(summary.actTwoContractsStartedIds, { id: proof.actTwoContractId });
+      summary.actTwoContractsStarted = contractCoverageCount(summary.actTwoContractsStartedIds);
+    }
+    if (proof.actThreeNodeId) {
+      addContractCoverage(summary.actThreeNodesStartedIds, { id: proof.actThreeNodeId });
+    }
+    if (proof.actFourNodeId) {
+      addContractCoverage(summary.actFourNodesStartedIds, { id: proof.actFourNodeId });
+    }
+  }
+  previousCombatVisible = state.inCombat;
+
   if (state.playerHp) {
     summary.minPlayerHp = summary.minPlayerHp == null ? state.playerHp.current : Math.min(summary.minPlayerHp, state.playerHp.current);
   }
@@ -2616,6 +2759,9 @@ function updateSummaryFromState(state) {
   }
   const criticalButtons = Array.isArray(state.visibleButtons)
     ? state.visibleButtons.filter((button) => {
+        if (state.visualNovel?.visible && !button.insideVisualNovel) {
+          return false;
+        }
         const isSummonAction = /Шансы, гарант и история|1 призыв|10 призывов/.test(button.text);
         if (isSummonAction && (state.summonResult?.visible || state.summonRatesModal?.visible)) {
           return false;
@@ -2746,6 +2892,20 @@ function addPrepRewardProof(state) {
 }
 
 async function captureMilestoneScreens(page, state, capturedMilestones) {
+  if (state.visualNovel?.visible) {
+    const sceneId = (state.visualNovel.sceneId || "unknown").replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "") || "unknown";
+    const key = `visual-novel-${sceneId}`;
+    if (!capturedMilestones.has(key)) {
+      capturedMilestones.add(key);
+      const file = `${key}.png`;
+      await captureHealthScreenshot(page, file, key.replace(/-/g, "_")).catch((error) => {
+        summary.warnings.push(`Failed to capture ${key}: ${error.message}`);
+      });
+      summary.visualNovelScreenshots.push(file);
+    }
+    return;
+  }
+
   const milestones = [
     { key: "guided-coach", visible: state.guidedCoach?.visible, file: "guided-coach.png", label: "guided_coach", selector: ".guided-coach-panel" },
     { key: "act-two", visible: state.actTwoVisible, file: "act-two.png", label: "act_two_panel", selector: ".act-two-panel" },
@@ -2880,6 +3040,9 @@ function assertPlayableState(state, step) {
     summary.warnings.push(`Combat hand has ${state.handStats.missingArt}/${state.handStats.total} cards without art at step ${step}.`);
   }
   const obscuredCritical = state.visibleButtons.find((button) => {
+    if (state.visualNovel?.visible && !button.insideVisualNovel) {
+      return false;
+    }
     const isSummonAction = /Шансы, гарант и история|1 призыв|10 призывов/.test(button.text);
     if (isSummonAction && (state.summonResult?.visible || state.summonRatesModal?.visible)) {
       return false;
@@ -3708,6 +3871,10 @@ function stateSignature(state) {
   return [
     state.activeTab,
     state.currentScene?.title,
+    state.visualNovel?.sceneId,
+    state.visualNovel?.beat,
+    state.visualNovel?.totalBeats,
+    state.tutorial?.step,
     state.inCombat ? "combat" : "map",
     state.actTwoRouteEvent?.id,
     state.actTwoMiniBossCombat?.bossPhase,

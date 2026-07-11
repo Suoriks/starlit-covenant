@@ -5,10 +5,10 @@ import { ruEnOverrides } from "./ruEnOverrides";
 const cyrillicPattern = /[А-Яа-яЁё]/;
 const cache = new Map<string, string>();
 const translationDictionary: Record<string, string> = { ...ruEnDictionary, ...ruEnOverrides };
-const sortedDictionaryEntries = Object.entries(translationDictionary)
+let sortedDictionaryEntries = Object.entries(translationDictionary)
   .filter(([source]) => source.length >= 3 && cyrillicPattern.test(source))
   .sort((left, right) => right[0].length - left[0].length);
-const dynamicTemplateEntries = compileDynamicTemplateEntries();
+let dynamicTemplateEntries = compileDynamicTemplateEntries();
 
 let activeLanguage: AppLanguage = "ru";
 
@@ -25,6 +25,25 @@ export function syncDocumentLanguage(language: AppLanguage): void {
   if (typeof document !== "undefined") {
     document.documentElement.lang = language;
   }
+}
+
+/** Register translations owned by a lazy feature before that feature renders. */
+export function registerTranslations(entries: Readonly<Record<string, string>>): void {
+  let changed = false;
+  for (const [source, target] of Object.entries(entries)) {
+    if (translationDictionary[source] !== target) {
+      translationDictionary[source] = target;
+      changed = true;
+    }
+  }
+  if (!changed) {
+    return;
+  }
+  sortedDictionaryEntries = Object.entries(translationDictionary)
+    .filter(([source]) => source.length >= 3 && cyrillicPattern.test(source))
+    .sort((left, right) => right[0].length - left[0].length);
+  dynamicTemplateEntries = compileDynamicTemplateEntries();
+  cache.clear();
 }
 
 export function localizeValue<T>(value: T): T {

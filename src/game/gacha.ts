@@ -37,6 +37,7 @@ export function createInitialAccount(): AccountState {
     accountExp: 0,
     tutorialStep: 0,
     tutorialCompleted: false,
+    seenStoryScenes: [],
     stella: 80,
     crystals: 320,
     tickets: 2,
@@ -225,6 +226,7 @@ function cloneAccount(account: AccountState): AccountState {
       reward: { ...entry.reward }
     })),
     pullHistory: account.pullHistory.map((pull) => ({ ...pull })),
+    seenStoryScenes: [...account.seenStoryScenes],
     completedEncounters: [...account.completedEncounters],
     completedActTwoContracts: [...account.completedActTwoContracts],
     actTwoPrepLedger: account.actTwoPrepLedger.map((entry) => ({ ...entry })),

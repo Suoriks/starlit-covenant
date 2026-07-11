@@ -608,6 +608,7 @@ export interface AccountState {
   accountExp: number;
   tutorialStep: number;
   tutorialCompleted: boolean;
+  seenStoryScenes: string[];
   stella: number;
   crystals: number;
   tickets: number;

@@ -1,0 +1,273 @@
+.combat-presentation {
+  position: fixed;
+  inset: 0;
+  z-index: 145;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.combat-presentation__announcement {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  clip: rect(0 0 0 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+
+.combat-presentation__visuals {
+  position: absolute;
+  inset: 0;
+  opacity: var(--combat-presentation-intensity, 0.7);
+}
+
+.combat-presentation__event {
+  --combat-event-color: #f2f4f5;
+  position: absolute;
+  top: calc(28% + var(--combat-event-index) * 46px);
+  left: 50%;
+  display: grid;
+  grid-template-columns: auto minmax(0, auto);
+  gap: 1px 10px;
+  min-width: 170px;
+  border: 1px solid color-mix(in srgb, var(--combat-event-color) 55%, transparent);
+  border-radius: 12px;
+  padding: 11px 16px 11px 12px;
+  background: color-mix(in srgb, var(--combat-event-color) 13%, rgba(6, 12, 14, 0.9));
+  color: #fff;
+  box-shadow:
+    0 14px 38px rgba(0, 0, 0, 0.46),
+    0 0 calc(8px + 28px * var(--combat-presentation-intensity, 0.7)) color-mix(in srgb, var(--combat-event-color) 28%, transparent);
+  transform: translate(-50%, -50%);
+  animation: combat-event-impact var(--combat-presentation-duration, 1050ms) cubic-bezier(0.17, 0.84, 0.29, 1) both;
+  animation-delay: calc(var(--combat-event-index) * 55ms);
+}
+
+.combat-presentation__event[data-target="enemy"] {
+  left: 67%;
+}
+
+.combat-presentation__event[data-target="player"] {
+  top: calc(66% + (var(--combat-event-index) - 2) * 46px);
+  left: 33%;
+}
+
+.combat-presentation__event[data-target="scene"] {
+  top: 44%;
+  left: 50%;
+  min-width: min(460px, calc(100vw - 36px));
+  place-content: center;
+  padding: 24px 30px;
+  font-size: clamp(1.15rem, 4vw, 2rem);
+  text-align: center;
+}
+
+.combat-presentation__icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: var(--combat-event-color);
+}
+
+.combat-presentation__event strong,
+.combat-presentation__event small {
+  position: relative;
+  z-index: 1;
+}
+
+.combat-presentation__event strong {
+  align-self: end;
+  line-height: 1.15;
+}
+
+.combat-presentation__event small {
+  align-self: start;
+  overflow: hidden;
+  color: rgba(244, 247, 247, 0.72);
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combat-presentation__burst {
+  position: absolute;
+  inset: -18px;
+  border: 1px solid color-mix(in srgb, var(--combat-event-color) 45%, transparent);
+  border-radius: inherit;
+  opacity: 0;
+  animation: combat-event-burst var(--combat-presentation-duration, 1050ms) ease-out both;
+  animation-delay: calc(var(--combat-event-index) * 55ms);
+}
+
+.combat-presentation__event--attack {
+  --combat-event-color: #ff786c;
+}
+
+.combat-presentation__event--attack::after {
+  position: absolute;
+  top: 50%;
+  left: -34px;
+  width: calc(100% + 68px);
+  height: 4px;
+  background: linear-gradient(90deg, transparent, #fff 45%, var(--combat-event-color) 58%, transparent);
+  box-shadow: 0 0 14px var(--combat-event-color);
+  content: "";
+  transform: rotate(-18deg) scaleX(0);
+  transform-origin: center;
+  animation: combat-attack-slash var(--combat-presentation-duration, 1050ms) ease-out both;
+}
+
+.combat-presentation__event--shield {
+  --combat-event-color: #6ee1f0;
+  border-radius: 12px 12px 46% 46%;
+}
+
+.combat-presentation__event--shield .combat-presentation__burst {
+  border-width: 2px;
+  border-radius: 50% 50% 42% 42%;
+}
+
+.combat-presentation__event--heal {
+  --combat-event-color: #79e7a8;
+}
+
+.combat-presentation__event--heal::after {
+  position: absolute;
+  inset: -24px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--combat-event-color) 34%, transparent), transparent 64%);
+  content: "";
+  animation: combat-heal-pulse var(--combat-presentation-duration, 1050ms) ease-out both;
+}
+
+.combat-presentation__event--burn {
+  --combat-event-color: #ff9a4f;
+}
+
+.combat-presentation__event--burn .combat-presentation__icon {
+  animation: combat-flame-flicker 180ms ease-in-out 4 alternate;
+}
+
+.combat-presentation__event--weak {
+  --combat-event-color: #bf95ff;
+}
+
+.combat-presentation__event--weak::after {
+  position: absolute;
+  inset: -12px;
+  background: repeating-linear-gradient(135deg, transparent 0 12px, color-mix(in srgb, var(--combat-event-color) 32%, transparent) 13px 15px);
+  content: "";
+  opacity: 0;
+  animation: combat-weak-fracture var(--combat-presentation-duration, 1050ms) ease-out both;
+}
+
+.combat-presentation__event--victory {
+  --combat-event-color: #ffe18f;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.combat-presentation__event--victory::before {
+  position: fixed;
+  inset: -40vmax;
+  z-index: -1;
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--combat-event-color) 18%, transparent) 0 5deg, transparent 5deg 15deg);
+  content: "";
+  animation: combat-victory-rays var(--combat-presentation-duration, 1050ms) ease-out both;
+}
+
+.combat-presentation__event--defeat {
+  --combat-event-color: #a6aeb4;
+  filter: grayscale(0.55);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.combat-presentation__event--defeat::before {
+  position: fixed;
+  inset: -20px;
+  z-index: -1;
+  background: radial-gradient(circle, transparent 25%, rgba(4, 4, 7, 0.82) 75%);
+  content: "";
+  animation: combat-defeat-vignette var(--combat-presentation-duration, 1050ms) ease-out both;
+}
+
+.combat-presentation[data-motion="reduced"] .combat-presentation__event,
+.combat-presentation[data-motion="reduced"] .combat-presentation__event::before,
+.combat-presentation[data-motion="reduced"] .combat-presentation__event::after,
+.combat-presentation[data-motion="reduced"] .combat-presentation__burst,
+.combat-presentation[data-motion="reduced"] .combat-presentation__icon {
+  animation: none !important;
+}
+
+@keyframes combat-event-impact {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.72); }
+  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+  30%, 78% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, calc(-50% - 14px)) scale(0.96); }
+}
+
+@keyframes combat-event-burst {
+  12% { opacity: 0.8; transform: scale(0.72); }
+  55% { opacity: 0; transform: scale(1.28); }
+}
+
+@keyframes combat-attack-slash {
+  8% { opacity: 0; transform: rotate(-18deg) scaleX(0); }
+  24% { opacity: 1; transform: rotate(-18deg) scaleX(1); }
+  46%, 100% { opacity: 0; transform: rotate(-18deg) scaleX(1.18); }
+}
+
+@keyframes combat-heal-pulse {
+  from { opacity: 0.75; transform: scale(0.5); }
+  to { opacity: 0; transform: scale(1.45); }
+}
+
+@keyframes combat-flame-flicker {
+  from { transform: translateY(1px) rotate(-3deg) scale(0.96); }
+  to { transform: translateY(-2px) rotate(3deg) scale(1.06); }
+}
+
+@keyframes combat-weak-fracture {
+  15% { opacity: 0; transform: scale(0.78); }
+  35% { opacity: 0.75; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+
+@keyframes combat-victory-rays {
+  from { opacity: 0; transform: rotate(-6deg) scale(0.68); }
+  35% { opacity: 1; }
+  to { opacity: 0; transform: rotate(4deg) scale(1); }
+}
+
+@keyframes combat-defeat-vignette {
+  from { opacity: 0; }
+  30%, 75% { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .combat-presentation__event,
+  .combat-presentation__event::before,
+  .combat-presentation__event::after,
+  .combat-presentation__burst,
+  .combat-presentation__icon {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .combat-presentation__event[data-target="enemy"] {
+    top: calc(24% + var(--combat-event-index) * 44px);
+    left: 62%;
+  }
+
+  .combat-presentation__event[data-target="player"] {
+    top: calc(70% + (var(--combat-event-index) - 2) * 44px);
+    left: 38%;
+  }
+}

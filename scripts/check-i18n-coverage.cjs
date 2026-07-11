@@ -13,6 +13,7 @@ const extractionPatterns = [
 
 const dictionary = {
   ...readExportedObject(path.join(sourceRoot, "i18n", "ruEnDictionary.generated.ts")),
+  ...readExportedObject(path.join(sourceRoot, "i18n", "ruEnNarrativeDictionary.generated.ts")),
   ...readExportedObject(path.join(sourceRoot, "i18n", "ruEnOverrides.ts"))
 };
 const runtimeStrings = collectRuntimeStrings();

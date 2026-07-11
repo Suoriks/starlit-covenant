@@ -26,6 +26,7 @@ import { CurrencyGuide } from "./components/CurrencyGuide";
 import { Meter } from "./components/Meter";
 import { SaveManagementPanel, SaveStatusBanner } from "./components/SaveManagement";
 import { SettingsView } from "./components/SettingsView";
+import { CombatPresentationOverlay, buildCombatPresentationEvents } from "./features/combat-presentation";
 import { actFourBoss, actFourNodes } from "./data/actFour";
 import { actThreeBoss, actThreeDives, actThreeRouteEvent } from "./data/actThree";
 import { actTwoContracts, actTwoMiniBoss, actTwoPrepChoices, actTwoRouteEvents } from "./data/actTwo";
@@ -71,6 +72,7 @@ import {
 } from "./game/actTwoCombat";
 import { finishPlayerTurn, getCard, getCardCost, getEnemy, getIntent, playCard, resolveEnemyTurn } from "./game/combat";
 import { summarizeCombatMoment, type CombatMoment } from "./game/combatPresentation";
+import { applyTutorialBattleWin, applyTutorialEvent, getTutorialProgress, restoreTutorialSession, skipTutorial, type TutorialCtaTarget } from "./game/tutorial";
 import { rollMany, ROLL_COST } from "./game/gacha";
 import {
   addCardToDeck,
@@ -154,6 +156,7 @@ const CollectionView = lazy(() => import("./features/collection/CollectionView")
 const RatesModal = lazy(() => import("./features/summon/RatesModal"));
 const ShopView = lazy(() => import("./features/shop/ShopView"));
 const SummonView = lazy(() => import("./features/summon/SummonView"));
+const NarrativeOverlay = lazy(() => import("./features/story/NarrativeOverlay"));
 
 type TabId = TutorialTabId;
 type BattleOrigin =
@@ -164,6 +167,11 @@ type BattleOrigin =
   | { kind: "actThreeBoss" }
   | { kind: "actFour"; nodeId: string }
   | { kind: "actFourBoss" };
+
+interface PendingNarrativeScene {
+  sceneId: string;
+  launch: () => void;
+}
 
 const tabs: Array<{ id: TabId; labels: Record<AppLanguage, string>; icon: LucideIcon }> = [
   { id: "campaign", labels: { ru: "Кампания", en: "Campaign" }, icon: Swords },
@@ -234,7 +242,7 @@ const appAssetVars = {
 
 function App() {
   const [initialLoad] = useState(() => loadAccountWithStatus());
-  const [account, setAccount] = useState<AccountState>(() => refreshDailyState(initialLoad.account));
+  const [account, setAccount] = useState<AccountState>(() => restoreTutorialSession(refreshDailyState(initialLoad.account)));
   setI18nLanguage(account.settings.language);
   useAmbientMusic(account.settings.musicVolume);
   const [activeTab, setActiveTab] = useState<TabId>("campaign");
@@ -251,6 +259,13 @@ function App() {
   const [lastPulls, setLastPulls] = useState<PullResult[]>([]);
   const [summonRevealId, setSummonRevealId] = useState(0);
   const [showRates, setShowRates] = useState(false);
+  const [showIntroScene, setShowIntroScene] = useState(
+    () => !account.seenStoryScenes.includes("intro") && !account.tutorialCompleted && account.tutorialStep === 0
+  );
+  const [showFinaleScene, setShowFinaleScene] = useState(
+    () => account.actFourBossDefeated && !account.seenStoryScenes.includes("finale")
+  );
+  const [pendingNarrativeScene, setPendingNarrativeScene] = useState<PendingNarrativeScene | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetUndoAccount, setResetUndoAccount] = useState<AccountState | null>(() => loadResetBackup()?.account ?? null);
   const [saveError, setSaveError] = useState<SaveAccountError | null>(null);
@@ -332,36 +347,72 @@ function App() {
   const ownedCount = Object.keys(account.collection).length;
   const deckSize = account.deck.reduce((sum, entry) => sum + entry.count, 0);
 
-  function advanceTutorial(step: number) {
-    setAccount((previous) => {
-      if (previous.tutorialCompleted || previous.tutorialStep >= step) {
-        return previous;
-      }
-      return {
-        ...previous,
-        tutorialStep: Math.min(step, tutorialSteps.length - 1)
-      };
-    });
+  function completeTutorial() {
+    setAccount((previous) => skipTutorial(previous));
   }
 
-  function completeTutorial() {
-    setAccount((previous) => ({
+  function finishIntroScene() {
+    setShowIntroScene(false);
+    setAccount((previous) => applyTutorialEvent({
       ...previous,
-      tutorialCompleted: true
-    }));
+      seenStoryScenes: previous.seenStoryScenes.includes("intro")
+        ? previous.seenStoryScenes
+        : [...previous.seenStoryScenes, "intro"]
+    }, { type: "story-completed", sceneId: "intro" }));
+  }
+
+  function finishFinaleScene() {
+    setShowFinaleScene(false);
+    setAccount((previous) => previous.seenStoryScenes.includes("finale")
+      ? previous
+      : { ...previous, seenStoryScenes: [...previous.seenStoryScenes, "finale"] });
+  }
+
+  function queuePreBattleScene(sceneId: string, launch: () => void) {
+    setPendingNarrativeScene({ sceneId, launch });
+  }
+
+  function finishPreBattleScene() {
+    const pending = pendingNarrativeScene;
+    if (!pending) {
+      return;
+    }
+    setPendingNarrativeScene(null);
+    pending.launch();
   }
 
   function handleTabChange(tab: TabId) {
     setActiveTab(tab);
+    setAccount((previous) => applyTutorialEvent(previous, { type: "tab-opened", tab }));
     playSfx(account.settings, "tap");
+  }
+
+  function handleTutorialCta(tab: TabId, target: TutorialCtaTarget) {
+    handleTabChange(tab);
+    const focusTarget = () => {
+      const element = document.querySelector<HTMLElement>(`[data-tutorial-target="${target}"]`);
+      element?.scrollIntoView?.({ behavior: account.settings.reducedMotion ? "auto" : "smooth", block: "center" });
+      element?.focus?.({ preventScroll: true });
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(focusTarget);
+    } else {
+      focusTarget();
+    }
   }
 
   function startBattle() {
     if (!currentEnemy) {
       return;
     }
+    queuePreBattleScene(currentNode.id, launchCampaignBattle);
+  }
+
+  function launchCampaignBattle() {
+    if (!currentEnemy) {
+      return;
+    }
     playSfx(account.settings, "start");
-    advanceTutorial(1);
     setCombatMoment(null);
     setRecentActThreeDiveResult(null);
     setRecentActThreeBossResult(false);
@@ -369,6 +420,7 @@ function App() {
     setRecentActFourBossResult(false);
     setBattleOrigin({ kind: "campaign" });
     setBattle(createAccountCombat(currentEnemy.id, account, account.campaignIndex + 1));
+    setAccount((previous) => applyTutorialEvent(previous, { type: "battle-started", origin: "campaign" }));
   }
 
   function startActTwoContract(contractId: string) {
@@ -392,6 +444,10 @@ function App() {
     if (!contract || !prepChoice || !canStartActTwoContract(account, contract, actTwoRouteEvents)) {
       return;
     }
+    queuePreBattleScene(contract.id, () => launchActTwoContract(contract, prepChoice));
+  }
+
+  function launchActTwoContract(contract: ActTwoContract, prepChoice: ActTwoPrepChoice) {
     playSfx(account.settings, "start");
     setCombatMoment(null);
     setPendingActTwoContractId(null);
@@ -409,6 +465,10 @@ function App() {
     if (!canStartActTwoMiniBoss(account, actTwoMiniBoss, actTwoRouteEvents.length)) {
       return;
     }
+    queuePreBattleScene(actTwoMiniBoss.id, launchActTwoMiniBoss);
+  }
+
+  function launchActTwoMiniBoss() {
     playSfx(account.settings, "start");
     setCombatMoment(null);
     setRecentActTwoResult(null);
@@ -426,6 +486,10 @@ function App() {
     if (!dive || !canStartActThreeDive(account, dive)) {
       return;
     }
+    queuePreBattleScene(dive.id, () => launchActThreeDive(dive));
+  }
+
+  function launchActThreeDive(dive: ActThreeDive) {
     playSfx(account.settings, "start");
     setCombatMoment(null);
     setRecentActTwoResult(null);
@@ -458,6 +522,10 @@ function App() {
     if (!canStartActThreeBoss(account, actThreeBoss)) {
       return;
     }
+    queuePreBattleScene(actThreeBoss.id, launchActThreeBoss);
+  }
+
+  function launchActThreeBoss() {
     playSfx(account.settings, "start");
     setCombatMoment(null);
     setRecentActTwoResult(null);
@@ -475,6 +543,10 @@ function App() {
     if (!node || !canStartActFourNode(account, node)) {
       return;
     }
+    queuePreBattleScene(node.id, () => launchActFourNode(node));
+  }
+
+  function launchActFourNode(node: ActFourNode) {
     playSfx(account.settings, "start");
     setCombatMoment(null);
     setRecentActTwoResult(null);
@@ -491,6 +563,10 @@ function App() {
     if (!canStartActFourBoss(account, actFourBoss)) {
       return;
     }
+    queuePreBattleScene(actFourBoss.id, launchActFourBoss);
+  }
+
+  function launchActFourBoss() {
     playSfx(account.settings, "start");
     setCombatMoment(null);
     setRecentActTwoResult(null);
@@ -523,6 +599,8 @@ function App() {
     if (!battle) {
       return;
     }
+    const combatCard = battle.hand.find((card) => card.instanceId === instanceId);
+    const cardDefinition = combatCard ? getCard(combatCard.cardId) : null;
     const playedBattle = playCard(battle, instanceId);
     const actTwoPhasedBattle = activeActTwoMiniBoss ? applyActTwoMiniBossPhaseRules(activeActTwoMiniBoss, battle, playedBattle) : playedBattle;
     const actThreePhasedBattle = activeActThreeBoss ? applyActThreeBossPhaseRules(activeActThreeBoss, battle, actTwoPhasedBattle) : actTwoPhasedBattle;
@@ -531,15 +609,30 @@ function App() {
     if (cardWasPlayed) {
       const nextMoment = summarizeCombatMoment(battle, nextBattle, instanceId, combatMoment?.chain ?? []);
       playSfx(account.settings, "card");
-      advanceTutorial(2);
       setCombatMoment(nextMoment);
-      setAccount((previous) => ({
-        ...previous,
-        stats: {
-          ...previous.stats,
-          cardsPlayed: previous.stats.cardsPlayed + 1
-        }
-      }));
+      setAccount((previous) => {
+        const counted = {
+          ...previous,
+          stats: {
+            ...previous.stats,
+            cardsPlayed: previous.stats.cardsPlayed + 1
+          }
+        };
+        const afterCard = cardDefinition
+          ? applyTutorialEvent(counted, {
+              type: "card-played",
+              cardType: cardDefinition.type,
+              attack: cardDefinition.attack,
+              block: cardDefinition.block,
+              heal: cardDefinition.heal,
+              weak: cardDefinition.weak,
+              burn: cardDefinition.burn
+            })
+          : counted;
+        return battleOrigin?.kind === "campaign" && battle.phase !== "won" && nextBattle.phase === "won"
+          ? applyTutorialBattleWin(afterCard, "campaign")
+          : afterCard;
+      });
     }
     setBattle(nextBattle);
   }
@@ -559,6 +652,14 @@ function App() {
     const nextBattle = activeActTwoContract ? applyActTwoStartOfTurn(activeActTwoContract, enemyResolvedBattle) : enemyResolvedBattle;
     playSfx(account.settings, "tap");
     setCombatMoment(null);
+    if (nextBattle.phase !== "lost") {
+      setAccount((previous) => {
+        const afterTurn = applyTutorialEvent(previous, { type: "turn-ended" });
+        return battleOrigin?.kind === "campaign" && battle.phase !== "won" && nextBattle.phase === "won"
+          ? applyTutorialBattleWin(afterTurn, "campaign")
+          : afterTurn;
+      });
+    }
     if (battle.phase !== "lost" && nextBattle.phase === "lost") {
       setAccount((previous) => ({
         ...previous,
@@ -674,12 +775,18 @@ function App() {
       setRecentActThreeBossResult(false);
       setRecentActFourNodeResult(null);
       setRecentActFourBossResult(true);
+      setShowFinaleScene(true);
       return;
     }
 
     const enemy = getEnemy(battle.enemyId);
     playSfx(account.settings, "reward");
-    setAccount((previous) => completeNode(previous, currentNode, enemy.type === "boss", cardId));
+    setAccount((previous) =>
+      applyTutorialEvent(completeNode(previous, currentNode, enemy.type === "boss", cardId), {
+        type: "reward-claimed",
+        source: "battle"
+      })
+    );
     setBattle(null);
     setBattleOrigin(null);
     setCombatMoment(null);
@@ -698,30 +805,40 @@ function App() {
 
   function handleRetryBattle() {
     if (battleOrigin?.kind === "actTwo") {
-      beginActTwoContract(battleOrigin.contractId, battleOrigin.prepChoiceId);
+      const contract = actTwoContracts.find((entry) => entry.id === battleOrigin.contractId);
+      const prepChoice = actTwoPrepChoices.find((choice) => choice.id === battleOrigin.prepChoiceId);
+      if (contract && prepChoice) {
+        launchActTwoContract(contract, prepChoice);
+      }
       return;
     }
     if (battleOrigin?.kind === "actTwoMiniBoss") {
-      startActTwoMiniBoss();
+      launchActTwoMiniBoss();
       return;
     }
     if (battleOrigin?.kind === "actThree") {
-      startActThreeDive(battleOrigin.diveId);
+      const dive = actThreeDives.find((entry) => entry.id === battleOrigin.diveId);
+      if (dive) {
+        launchActThreeDive(dive);
+      }
       return;
     }
     if (battleOrigin?.kind === "actThreeBoss") {
-      startActThreeBoss();
+      launchActThreeBoss();
       return;
     }
     if (battleOrigin?.kind === "actFour") {
-      startActFourNode(battleOrigin.nodeId);
+      const node = actFourNodes.find((entry) => entry.id === battleOrigin.nodeId);
+      if (node) {
+        launchActFourNode(node);
+      }
       return;
     }
     if (battleOrigin?.kind === "actFourBoss") {
-      startActFourBoss();
+      launchActFourBoss();
       return;
     }
-    startBattle();
+    launchCampaignBattle();
   }
 
   function handleRoll(count: number) {
@@ -733,8 +850,9 @@ function App() {
     playSfx(account.settings, "summon");
     setAccount((previous) => ({
       ...result.account,
-      tutorialStep: previous.tutorialCompleted ? previous.tutorialStep : Math.max(previous.tutorialStep, 3),
-      tutorialCompleted: previous.tutorialCompleted
+      tutorialStep: previous.tutorialStep,
+      tutorialCompleted: previous.tutorialCompleted,
+      seenStoryScenes: previous.seenStoryScenes
     }));
     setLastPulls(result.results);
     setSummonRevealId((value) => value + 1);
@@ -746,7 +864,6 @@ function App() {
       return;
     }
     playSfx(account.settings, "reward");
-    advanceTutorial(4);
     setAccount((previous) => claimQuest(previous, quest));
   }
 
@@ -784,7 +901,6 @@ function App() {
 
   function handleUpgradeHero(heroineId: string) {
     playSfx(account.settings, "upgrade");
-    advanceTutorial(4);
     setAccount((previous) => upgradeHero(previous, heroineId));
   }
 
@@ -878,6 +994,9 @@ function App() {
     setRecentActThreeBossResult(false);
     setRecentActFourNodeResult(null);
     setRecentActFourBossResult(false);
+    setPendingNarrativeScene(null);
+    setShowFinaleScene(false);
+    setShowIntroScene(true);
     setActiveTab("campaign");
     setShowResetConfirm(false);
   }
@@ -886,8 +1005,31 @@ function App() {
     if (!resetUndoAccount) {
       return;
     }
-    saveAccount(resetUndoAccount);
-    setAccount(resetUndoAccount);
+    const restored = restoreTutorialSession(resetUndoAccount);
+    const saveResult = saveAccount(restored);
+    if (!saveResult.ok) {
+      setSaveError(saveResult.error);
+      return;
+    }
+    setSaveWriteBlocked(false);
+    setSaveError(null);
+    setRecoveryNotice(null);
+    setAccount(restored);
+    setBattle(null);
+    setBattleOrigin(null);
+    setCombatMoment(null);
+    setPendingActTwoContractId(null);
+    setLastPulls([]);
+    setRecentActTwoResult(null);
+    setRecentActTwoMiniBossResult(false);
+    setRecentActThreeDiveResult(null);
+    setRecentActThreeBossResult(false);
+    setRecentActFourNodeResult(null);
+    setRecentActFourBossResult(false);
+    setShowIntroScene(!restored.seenStoryScenes.includes("intro") && !restored.tutorialCompleted && restored.tutorialStep === 0);
+    setShowFinaleScene(restored.actFourBossDefeated && !restored.seenStoryScenes.includes("finale"));
+    setPendingNarrativeScene(null);
+    setActiveTab("campaign");
     setResetUndoAccount(null);
     clearResetBackup();
   }
@@ -902,12 +1044,21 @@ function App() {
       return { ok: false, message: "Файл не похож на поддерживаемое сохранение Starlit Covenant." };
     }
 
-    const imported = refreshDailyState(decoded.account);
+    const imported = restoreTutorialSession(refreshDailyState(decoded.account));
     setSaveWriteBlocked(false);
     setAccount(imported);
     setBattle(null);
     setBattleOrigin(null);
     setCombatMoment(null);
+    setPendingNarrativeScene(null);
+    setRecentActTwoResult(null);
+    setRecentActTwoMiniBossResult(false);
+    setRecentActThreeDiveResult(null);
+    setRecentActThreeBossResult(false);
+    setRecentActFourNodeResult(null);
+    setRecentActFourBossResult(false);
+    setShowFinaleScene(imported.actFourBossDefeated && !imported.seenStoryScenes.includes("finale"));
+    setShowIntroScene(!imported.seenStoryScenes.includes("intro") && !imported.tutorialCompleted && imported.tutorialStep === 0);
     setLastPulls([]);
     setPendingActTwoContractId(null);
     setActiveTab("settings");
@@ -929,6 +1080,22 @@ function App() {
     "--effect-intensity": `${account.settings.effectIntensity / 100}`,
     "--story-text-duration": `${Math.max(0, 100 - account.settings.textSpeed) * 8}ms`
   } as CSSProperties;
+  const combatPresentationEvents = battle
+    ? buildCombatPresentationEvents(combatMoment, battle.phase)
+    : [];
+  const activeNarrativeSceneId = showIntroScene
+    ? "intro"
+    : pendingNarrativeScene?.sceneId ?? (showFinaleScene ? "finale" : null);
+  const finishActiveNarrative = showIntroScene
+    ? finishIntroScene
+    : pendingNarrativeScene
+      ? finishPreBattleScene
+      : finishFinaleScene;
+  const narrativeCompleteLabel = showIntroScene
+    ? "Начать историю"
+    : pendingNarrativeScene
+      ? "В бой"
+      : "Встретить рассвет";
 
   return (
     <div
@@ -993,8 +1160,7 @@ function App() {
         {!account.tutorialCompleted && (
           <TutorialPanel
             step={account.tutorialStep}
-            onOpenTab={(tab) => handleTabChange(tab)}
-            onNext={() => advanceTutorial(account.tutorialStep + 1)}
+            onOpenTarget={handleTutorialCta}
             onSkip={completeTutorial}
           />
         )}
@@ -1099,6 +1265,24 @@ function App() {
           </>
         )}
       </main>
+      {activeNarrativeSceneId && (
+        <Suspense fallback={<NarrativeLoadingOverlay />}>
+          <NarrativeOverlay
+            sceneId={activeNarrativeSceneId}
+            onComplete={finishActiveNarrative}
+            reducedMotion={account.settings.reducedMotion}
+            completeLabel={narrativeCompleteLabel}
+          />
+        </Suspense>
+      )}
+      {battle && combatPresentationEvents.length > 0 && (
+        <CombatPresentationOverlay
+          events={combatPresentationEvents}
+          sequenceKey={`${battle.turn}-${account.stats.cardsPlayed}-${combatMoment?.cardName ?? battle.phase}`}
+          reducedMotion={account.settings.reducedMotion}
+          intensity={account.settings.effectIntensity}
+        />
+      )}
       {showRates && (
         <Suspense fallback={null}>
           <RatesModal account={account} onClose={() => setShowRates(false)} />
@@ -1128,25 +1312,43 @@ function FeatureScreenFallback({ language }: { language: AppLanguage }) {
   );
 }
 
+function NarrativeLoadingOverlay() {
+  return (
+    <div className="narrative-loading-overlay" role="status" aria-live="polite">
+      <Sparkles size={22} aria-hidden />
+      <strong>Проявляем запись…</strong>
+    </div>
+  );
+}
+
 function TutorialPanel({
   step,
-  onOpenTab,
-  onNext,
+  onOpenTarget,
   onSkip
 }: {
   step: number;
-  onOpenTab: (tab: TabId) => void;
-  onNext: () => void;
+  onOpenTarget: (tab: TabId, target: TutorialCtaTarget) => void;
   onSkip: () => void;
 }) {
   const current = tutorialSteps[Math.min(step, tutorialSteps.length - 1)];
-  const isLast = step >= tutorialSteps.length - 1;
+  const progress = getTutorialProgress({ tutorialStep: step, tutorialCompleted: false });
   return (
-    <section className="tutorial-panel" aria-label="Обучение">
+    <section className="tutorial-panel" aria-label="Обучение" aria-live="polite" data-tutorial-step={current.id}>
       <div>
-        <p className="eyebrow">Обучение {Math.min(step + 1, tutorialSteps.length)}/{tutorialSteps.length}</p>
+        <p className="eyebrow">Обучение {progress.current}/{progress.total} · {progress.label}</p>
         <h2>{current.title}</h2>
         <p>{current.text}</p>
+        <strong className="tutorial-objective">Цель: {progress.objective}</strong>
+        <div
+          className="tutorial-progress"
+          role="progressbar"
+          aria-label="Прогресс обучения"
+          aria-valuemin={0}
+          aria-valuemax={progress.total}
+          aria-valuenow={Math.max(0, progress.current - 1)}
+        >
+          <span style={{ width: `${((progress.current - 1) / progress.total) * 100}%` }} />
+        </div>
         <div className="tutorial-facts" aria-label="Ключевые подсказки">
           {current.facts.map((fact) => (
             <span key={fact}>{fact}</span>
@@ -1154,15 +1356,12 @@ function TutorialPanel({
         </div>
       </div>
       <div className="tutorial-actions">
-        <button className="secondary-action" onClick={() => onOpenTab(current.tab)} type="button">
+        <button className="primary-action" onClick={() => onOpenTarget(current.cta.tab, current.cta.target)} type="button">
           <Sparkles size={18} aria-hidden />
-          Открыть
-        </button>
-        <button className="primary-action" onClick={isLast ? onSkip : onNext} type="button">
-          {isLast ? "Готово" : "Дальше"}
+          {current.cta.label}
         </button>
         <button className="ghost-action" onClick={onSkip} type="button">
-          Скрыть
+          Пропустить обучение
         </button>
       </div>
     </section>
@@ -1405,7 +1604,7 @@ function CampaignView({
         )}
 
         {!battle && enemy && currentNode.kind !== "boss" && !actCleared && (
-          <div className="pre-battle-panel">
+          <div className="pre-battle-panel" data-tutorial-target="battle" tabIndex={-1}>
             <StoryScenePanel node={currentNode} />
             <div className="enemy-preview" style={accentStyle(enemy.accent)}>
               <EnemyPortrait enemy={enemy} variant="preview" />
@@ -1618,6 +1817,8 @@ function CampaignView({
               {battle.phase === "won" && (
                 <div
                   className={`reward-panel ${activeActThreeDive ? "act-three-reward-panel" : ""} ${activeActThreeBoss ? "act-three-boss-reward-panel" : ""} ${activeActFourNode ? "act-four-reward-panel" : ""} ${activeActFourBoss ? "act-four-boss-reward-panel" : ""}`}
+                  data-tutorial-target="reward"
+                  tabIndex={-1}
                   data-act-three-node-id={activeActThreeDive?.id ?? ""}
                   data-act-three-dive-id={activeActThreeDive?.id ?? ""}
                   data-act-three-boss-id={activeActThreeBoss?.id ?? ""}
@@ -1653,7 +1854,7 @@ function CampaignView({
       </div>
 
       {battle && battle.phase === "player" && (
-        <div className="hand-band">
+        <div className="hand-band" data-tutorial-target="hand" tabIndex={-1}>
           {battle.hand.map((combatCard) => {
             const card = getCard(combatCard.cardId);
             const cost = getCardCost(combatCard);
@@ -1664,6 +1865,8 @@ function CampaignView({
                 className={`combat-card ${card.rarity} ${disabled ? "disabled" : ""}`}
                 onClick={() => onPlayCard(combatCard.instanceId)}
                 disabled={disabled}
+                data-card-type={card.type}
+                data-tutorial-eligible={Boolean(card.type === "attack" || card.attack || card.burn || card.block || card.heal || card.weak)}
                 type="button"
               >
                 <img className="combat-card-art" src={cardArtSrc(card)} alt="" loading="lazy" />
@@ -1675,7 +1878,7 @@ function CampaignView({
             );
           })}
           {battle.phase === "player" && (
-            <button className="hand-action-button" onClick={onEndTurn} type="button">
+            <button className="hand-action-button" onClick={onEndTurn} data-tutorial-target="end-turn" type="button">
               <Zap size={18} aria-hidden />
               <strong>Завершить ход</strong>
               <span>Ответ врага и новая рука</span>
@@ -3372,7 +3575,7 @@ function EnemyPortrait({ enemy, variant }: { enemy: ReturnType<typeof getEnemy>;
 function StoryScenePanel({ node }: { node: CampaignNode }) {
   const heroine = heroines.find((entry) => entry.id === node.scene.heroineId) ?? heroines[0];
   return (
-    <div className="story-scene-panel" style={accentStyle(heroine.accent)}>
+    <div className="story-scene-panel" style={accentStyle(heroine.accent)} data-tutorial-target="story" tabIndex={-1}>
       <div className="story-portrait-frame">
         <img src={heroinePortraitSrc(heroine.id)} alt="" loading="lazy" />
         <span aria-hidden />
@@ -3407,7 +3610,7 @@ function ConfrontationScene({
 }) {
   const heroine = heroines.find((entry) => entry.id === node.scene.heroineId) ?? heroines[0];
   return (
-    <div className="confrontation-scene" style={accentStyle(heroine.accent)}>
+    <div className="confrontation-scene" style={accentStyle(heroine.accent)} data-tutorial-target="battle" tabIndex={-1}>
       <div className="confrontation-character heroine-side">
         <img src={heroinePortraitSrc(heroine.id)} alt="" loading="lazy" />
         <span>{heroine.name}</span>

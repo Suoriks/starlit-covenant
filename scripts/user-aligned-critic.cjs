@@ -46,6 +46,14 @@ function extractVisibleText(logText, summary) {
       if (entry.event === "state" && entry.state?.bodyTextSample) {
         parts.push(entry.state.bodyTextSample);
       }
+      if (entry.event === "state" && entry.state?.visualNovel?.visible) {
+        parts.push(
+          entry.state.visualNovel.title,
+          entry.state.visualNovel.speaker,
+          entry.state.visualNovel.beatText,
+          entry.state.visualNovel.text
+        );
+      }
     } catch {
       // Ignore partial lines; the summary is still authoritative for verdicts.
     }
@@ -53,12 +61,37 @@ function extractVisibleText(logText, summary) {
   if (summary.lastState?.bodyTextSample) {
     parts.push(summary.lastState.bodyTextSample);
   }
+  if (summary.lastState?.visualNovel?.visible) {
+    parts.push(
+      summary.lastState.visualNovel.title,
+      summary.lastState.visualNovel.speaker,
+      summary.lastState.visualNovel.beatText,
+      summary.lastState.visualNovel.text
+    );
+  }
   return parts.join("\n").toLowerCase();
 }
 
 async function inspectSource() {
-  const app = await fs.readFile(path.join(root, "src", "App.tsx"), "utf8");
-  const css = await fs.readFile(path.join(root, "src", "styles.css"), "utf8");
+  const app = await readSourceBundle([
+    "src/App.tsx",
+    "src/components/HeroineCard.tsx",
+    "src/features/archive/ArchiveView.tsx",
+    "src/features/collection/CollectionView.tsx",
+    "src/features/shop/ShopView.tsx",
+    "src/features/summon/RatesModal.tsx",
+    "src/features/summon/SummonView.tsx",
+    "src/features/story/VisualNovelScene.tsx"
+  ]);
+  const css = await readSourceBundle([
+    "src/styles.css",
+    "src/components/heroine-card.css",
+    "src/features/archive/archive.css",
+    "src/features/collection/collection.css",
+    "src/features/shop/shop.css",
+    "src/features/summon/summon.css",
+    "src/features/story/visual-novel-scene.css"
+  ]);
   const gameData = await fs.readFile(path.join(root, "src", "data", "gameData.ts"), "utf8");
   const actThree = await fs.readFile(path.join(root, "src", "data", "actThree.ts"), "utf8").catch(() => "");
   const actThreeCombat = await fs.readFile(path.join(root, "src", "game", "actThreeCombat.ts"), "utf8").catch(() => "");
@@ -67,9 +100,10 @@ async function inspectSource() {
   const actTwo = await fs.readFile(path.join(root, "src", "data", "actTwo.ts"), "utf8").catch(() => "");
   const actTwoCombat = await fs.readFile(path.join(root, "src", "game", "actTwoCombat.ts"), "utf8").catch(() => "");
   const progression = await fs.readFile(path.join(root, "src", "game", "progression.ts"), "utf8").catch(() => "");
-  const save = await fs.readFile(path.join(root, "src", "game", "save.ts"), "utf8").catch(() => "");
+  const save = await readSourceBundle(["src/game/save.ts", "src/game/saveSchema.ts"]);
   const types = await fs.readFile(path.join(root, "src", "game", "types.ts"), "utf8").catch(() => "");
   const onboarding = await fs.readFile(path.join(root, "src", "data", "onboarding.ts"), "utf8").catch(() => "");
+  const storyScenes = await fs.readFile(path.join(root, "src", "data", "storyScenes.ts"), "utf8").catch(() => "");
   const cardDir = path.join(root, "public", "assets", "cards");
   const cardArtFiles = await fs.readdir(cardDir).catch(() => []);
   const summonChamberPath = path.join(root, "public", "assets", "generated", "starlit-covenant-summon-chamber-codex.png");
@@ -224,7 +258,7 @@ async function inspectSource() {
       /completeActFourBoss/.test(progression) &&
       /actFourBossDefeated/.test(save) &&
       /Элиан/.test(actFour) &&
-      /Пустая Звезда/.test(actFour),
+      /Пустая Звезда/.test(`${actFour}\n${storyScenes}\n${gameData}`),
     hasActFourAnimations:
       /act-four-comet-sweep/.test(css) &&
       /comet-current/.test(css) &&
@@ -245,8 +279,22 @@ async function inspectSource() {
       /firstClearReward/.test(gameData) &&
       /op_comet_tail_salvage|op_elian_trace/.test(gameData),
     hasLoreModule: /worldBriefing/.test(onboarding) && /campaignRoadmap/.test(onboarding),
-    hasCurrencyGuide: /currencyGuide/.test(onboarding) && /Стеллы/.test(onboarding)
+    hasCurrencyGuide: /currencyGuide/.test(onboarding) && /Стеллы/.test(onboarding),
+    hasVisualNovelPresentation:
+      /VisualNovelScene/.test(app) &&
+      /data-scene-id/.test(app) &&
+      /vn-scene__dialog/.test(app) &&
+      /vn-dialogue-arrive/.test(css) &&
+      /introScene/.test(storyScenes) &&
+      /preBattleScenes/.test(storyScenes)
   };
+}
+
+async function readSourceBundle(relativePaths) {
+  const sources = await Promise.all(
+    relativePaths.map((relativePath) => fs.readFile(path.join(root, relativePath), "utf8").catch(() => ""))
+  );
+  return sources.join("\n");
 }
 
 function scoreBuild(summary, text, sourceProbe, botDir) {
@@ -495,6 +543,10 @@ function scoreBuild(summary, text, sourceProbe, botDir) {
     Boolean(summary.actFourBossRewardProof) &&
     Boolean(summary.actFourBossAftermathSeen);
   const guidedCoachProven = sourceProbe.hasGuidedCoach && (summary.guidedCoachSeen ?? 0) > 0;
+  const visualNovelProven =
+    sourceProbe.hasVisualNovelPresentation &&
+    (summary.visualNovelScenesSeen?.length ?? 0) > 0 &&
+    (summary.visualNovelScenesCompleted ?? 0) > 0;
   const economyPlannerProven = sourceProbe.hasEconomyPlanner && (summary.economyPlannerSeen ?? 0) > 0;
   const supportValueProven = sourceProbe.hasSupportValueProof && (summary.supportValueProofSeen ?? 0) > 0;
   const operationMasteryProven =
@@ -604,6 +656,7 @@ function scoreBuild(summary, text, sourceProbe, botDir) {
       clamp(storySignals >= 6 && actFourFinaleProven ? 9 : storySignals >= 6 && actThreeFinaleProven ? 8 : storySignals >= 5 && actTwoProven && actThreeProven ? 7 : storySignals >= 5 && actTwoProven ? 6 : storySignals >= 4 ? 5 : storySignals >= 3 ? 4 : 2, 1, 9),
       [
         `Найдено ${storySignals}/7 базовых сюжетных сигналов в пользовательском тексте.`,
+        visualNovelProven ? `Бот прошел ${summary.visualNovelScenesCompleted} VN-сцен; scenes=${summary.visualNovelScenesSeen.join(", ")}.` : "",
         actTwoProven ? `Бот дошел до Act II и закрыл ${actTwoResolvedUnique}/${requiredActTwoContracts} разных контрактов.` : "",
         routeEventsProven ? `Бот доказал ${routeEventsResolvedUnique}/${routeEventsRequired} route events между станциями и перед Арбитром.` : "",
         actTwoStorySceneProven ? `Бот видел briefing/aftermath сцены для ${briefingUnique}/${aftermathUnique} контрактов.` : "",
@@ -619,6 +672,7 @@ function scoreBuild(summary, text, sourceProbe, botDir) {
       clamp(tutorialSignals >= 5 && economySignals >= 4 ? 7 + (guidedCoachProven ? 1 : 0) : tutorialSignals >= 4 ? 5 : 3, 1, 8),
       [
         `Найдено ${tutorialSignals} обучающих сигналов и ${economySignals}/4 валютных сигналов.`,
+        visualNovelProven ? "Бот прошел стартовую/предбоевую VN-подачу через доступные controls, не кликая под overlay." : "",
         guidedCoachProven ? "Бот видел пошагового куратора в пользовательском режиме." : ""
       ],
       tutorialSignals >= 5 && economySignals >= 4 && guidedCoachProven

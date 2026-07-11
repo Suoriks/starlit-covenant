@@ -10,12 +10,20 @@ const exePath = process.env.STARLIT_EXE_PATH
   ? path.resolve(root, process.env.STARLIT_EXE_PATH)
   : path.join(root, "dist-electron", "win-unpacked", `${productName}.exe`);
 const screenshotPath = path.join(root, "test-results", "packaged-electron-smoke.png");
+const profilePath = process.env.STARLIT_SMOKE_PROFILE
+  ? path.resolve(root, process.env.STARLIT_SMOKE_PROFILE)
+  : path.join(root, "test-results", "packaged-electron-profile");
 
 async function main() {
   await assertExists(exePath, "Packaged executable is missing. Run npm run electron:pack first.");
   await fs.mkdir(path.dirname(screenshotPath), { recursive: true });
+  await fs.rm(profilePath, { recursive: true, force: true });
 
-  const app = await electron.launch({ executablePath: exePath, timeout: 20_000 });
+  const app = await electron.launch({
+    executablePath: exePath,
+    args: [`--user-data-dir=${profilePath}`],
+    timeout: 20_000
+  });
   const pageErrors = [];
   const sectionsVisited = [];
   try {
@@ -33,6 +41,18 @@ async function main() {
 
     await page.waitForLoadState("domcontentloaded", { timeout: 15_000 });
     await page.waitForSelector(".app-shell", { timeout: 15_000 });
+    const introScene = page.locator('.vn-scene[data-scene-id="intro"]').first();
+    await introScene.waitFor({ state: "visible", timeout: 15_000 });
+    const introVisibleImageCount = await assertVisibleImagesLoaded(page, "Intro");
+    await introScene.locator(".vn-scene__skip").click();
+    await introScene.waitFor({ state: "hidden", timeout: 10_000 });
+
+    const tutorialSkip = page.locator(".tutorial-panel .ghost-action").first();
+    if (await tutorialSkip.isVisible().catch(() => false)) {
+      await tutorialSkip.click();
+      await page.locator(".tutorial-panel").waitFor({ state: "hidden", timeout: 10_000 });
+    }
+
     await page.getByText("Кампания").first().waitFor({ timeout: 10_000 });
     await page.getByText("Starlit Covenant").first().waitFor({ timeout: 10_000 });
 
@@ -88,9 +108,11 @@ async function main() {
         {
           ok: true,
           exe: exePath,
+          profile: profilePath,
           screenshot: screenshotPath,
           url: page.url(),
           rootChildCount,
+          introVisibleImageCount,
           sectionsVisited,
           textSample: rootText.slice(0, 120),
           pixelStats

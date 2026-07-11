@@ -92,6 +92,7 @@ const actFourNodeIds = new Set(actFourNodes.map((node) => node.id));
 const seasonLevels = new Set(seasonPassMilestones.map((milestone) => milestone.level));
 const rarities = new Set<Rarity>(["R", "SR", "SSR", "UR"]);
 const languages = new Set<AppLanguage>(["ru", "en"]);
+const narrativeSceneIds = new Set(["intro", "finale"]);
 const MAX_SAFE_COUNTER = 1_000_000_000;
 const MAX_HISTORY_ITEMS = 50;
 
@@ -156,7 +157,7 @@ export function decodeSavedAccount(raw: string): DecodedAccount {
 }
 
 const accountFieldNames = new Set([
-  "accountLevel", "accountExp", "tutorialStep", "tutorialCompleted", "stella", "crystals", "tickets",
+  "accountLevel", "accountExp", "tutorialStep", "tutorialCompleted", "seenStoryScenes", "stella", "crystals", "tickets",
   "memorySigils", "pity", "tenCounter", "collection", "cardInventory", "deck", "claimedQuestIds",
   "completedNodes", "stats", "settings", "seasonPass", "daily", "spendLimitUsd", "purchasePreviewHistory",
   "completedOperations", "operationRanks", "operationHistory", "pullHistory", "campaignIndex",
@@ -216,6 +217,9 @@ export function normalizeAccountState(value: unknown): NormalizedAccount {
     accountExp: numberValue(value.accountExp, fallback.accountExp, context, "accountExp", { integer: true }),
     tutorialStep: numberValue(value.tutorialStep, fallback.tutorialStep, context, "tutorialStep", { integer: true }),
     tutorialCompleted: booleanValue(value.tutorialCompleted, fallback.tutorialCompleted, context, "tutorialCompleted"),
+    seenStoryScenes: value.seenStoryScenes === undefined
+      ? [...fallback.seenStoryScenes]
+      : knownStringArray(value.seenStoryScenes, fallback.seenStoryScenes, narrativeSceneIds, context, "seenStoryScenes"),
     stella: numberValue(value.stella, fallback.stella, context, "stella", { integer: true }),
     crystals: numberValue(value.crystals, fallback.crystals, context, "crystals", { integer: true }),
     tickets: numberValue(value.tickets, fallback.tickets, context, "tickets", { integer: true }),
