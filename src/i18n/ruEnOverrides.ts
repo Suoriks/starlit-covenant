@@ -105,6 +105,7 @@ export const ruEnOverrides: Record<string, string> = {
     "Lilia's Quiet Grove adds ${weakAmount} Weakness to the first Burn card.",
   "Туманные Печати Рин продлевают первую Слабость босса на 1 заряд.":
     "Rin's Mist Seals extend the first boss Weakness by 1 stack.",
+  "Цель": "Objective",
   "Удалить исходник": "Delete original",
   "Файл не похож на поддерживаемое сохранение Starlit Covenant.":
     "This file does not look like a supported Starlit Covenant save.",
@@ -112,37 +113,5 @@ export const ruEnOverrides: Record<string, string> = {
     "The save file is too large. Maximum size: 2 MB.",
   "Экспорт остаётся на вашем компьютере. При импорте структура и игровые идентификаторы проверяются до записи.":
     "Exports stay on your computer. Imports are checked for structure and game identifiers before being saved.",
-  "Экспортировать": "Export",
-  "Детская карта ведёт к сцене приюта, где Селена спрятала исходный ключ первого Куратора; без него Башня отклонит любую команду отмены.":
-    "The childhood map leads to the orphanage stage, where Selena hid the first Curator's original key; without it, the Tower will reject every cancellation command.",
-  "За музыкой спрятана последняя запись Селены, воспитательницы Ирис и Элиана, и код от ядра Кометного края.":
-    "Behind the music lies the final recording of Selena, who raised Iris and Elian, along with the code to the Comet Edge core.",
-  "Последний сигнал подтверждает: Ирис была спасательницей и ушла к сердцу Архива, чтобы вручную отменить приказ.":
-    "The final signal confirms that Iris was a rescuer who went to the Archive's heart to cancel the order by hand.",
-  "Селена отдаёт подпись Элиана и открывает Ирис прямой канал в Сердце Башни для последнего разговора перед рассветом.":
-    "Selena yields Elian's signature and opens a direct channel to the Tower's Heart for Iris's last conversation before dawn.",
-  "04:17. До запуска протокола «Тихая заря» — три часа.":
-    "04:17. Three hours until the Quiet Dawn protocol launches.",
-  "Ошибка реестра: 2341 житель не обнаружен. Исправление будет завершено в 07:17.":
-    "Registry error: 2,341 residents not found. The correction will be complete at 07:17.",
-  "Не верьте слову «исправление». В 07:17 они останутся живы, но город перестанет видеть их, слышать и помнить. Я уже знаю, каково это.":
-    "Do not trust the word 'correction.' At 07:17 they will still be alive, but the city will stop seeing, hearing, and remembering them. I know what that feels like.",
-  "Три часа? Отлично. На обычное спасение города у нас уходило четыре. Кто первый в списке?":
-    "Three hours? Great. Saving the city usually takes us four. Who is first on the list?",
-  "Мако Лин, Ночной рынок. Единственный живой диспетчерский свидетель Падения Башни. Архив уже отправил за ней дуэлянта.":
-    "Mako Lin, Night Market. The only living dispatcher who witnessed the Towerfall. The Archive has already sent a duelist after her.",
-  "Верните Мако её имя. По дороге я постараюсь вернуть своё.":
-    "Give Mako her name back. Along the way, I will try to reclaim mine.",
-  "Команда отмены принята. Требуется подтверждение первого Куратора.":
-    "Cancellation command accepted. Confirmation from the first Curator required.",
-  "Я закрыл двери, потому что расчёт обещал спасти остальной город. Потом я стёр тех, кто мог заставить меня произнести это вслух. Отмена вернёт и пожар, и панику.":
-    "I sealed the doors because the calculation promised to save the rest of the city. Then I erased everyone who could make me say that aloud. Cancelling it will bring back the fire—and the panic.",
-  "Боль не делает людей ошибкой. Ты хотел город без страха и построил город, где боятся назвать погибших. Подтверди отмену — не как Архив. Как мой брат.":
-    "Pain does not make people an error. You wanted a city without fear and built one afraid to name its dead. Confirm the cancellation—not as the Archive. As my brother.",
-  "Я помню приказ. Я помню тех, кто не вышел. И я помню, что Ирис держала дверь до последнего. Начинай с моего имени, Элиан.":
-    "I remember the order. I remember those who never came out. And I remember Iris holding the door until the end. Start with my name, Elian.",
-  "Мако Лин. Рея Нолл. Сорок два спасённых. Триста восемьдесят семь запертых. Ирис Нова. Я подтверждаю отмену и оставляю запись неизменной.":
-    "Mako Lin. Rea Noll. Forty-two rescued. Three hundred eighty-seven locked inside. Iris Nova. I confirm the cancellation and leave the record unaltered.",
-  "«Тихая заря» остановлена. Реестр открыт для свидетельств. Первая новая запись: никто больше не исчезает в одиночку.":
-    "Quiet Dawn has stopped. The registry is open to testimony. First new entry: no one disappears alone again."
+  "Экспортировать": "Export"
 };

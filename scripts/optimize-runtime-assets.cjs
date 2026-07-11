@@ -3,6 +3,7 @@ const path = require("node:path");
 const sharp = require("sharp");
 
 const assetsRoot = path.resolve(__dirname, "../public/assets");
+const optimizerMtimeMs = fs.statSync(__filename).mtimeMs;
 
 async function main() {
   const pngFiles = fs
@@ -20,9 +21,19 @@ async function main() {
     sourceBytes += sourceStat.size;
 
     const outputStat = fs.existsSync(outputPath) ? fs.statSync(outputPath) : null;
-    if (!outputStat || outputStat.mtimeMs < sourceStat.mtimeMs) {
-      await sharp(sourcePath)
-        .webp({ quality: 82, effort: 5, smartSubsample: true })
+    if (!outputStat || outputStat.mtimeMs < Math.max(sourceStat.mtimeMs, optimizerMtimeMs)) {
+      const pipeline = sharp(sourcePath);
+      const storyProfile = getStoryProfile(sourcePath);
+      if (storyProfile) {
+        pipeline.resize({
+          width: storyProfile.width,
+          height: storyProfile.height,
+          fit: "inside",
+          withoutEnlargement: true
+        });
+      }
+      await pipeline
+        .webp({ quality: storyProfile?.quality ?? 82, effort: 5, smartSubsample: true })
         .toFile(outputPath);
       converted += 1;
     }
@@ -34,6 +45,17 @@ async function main() {
     `Runtime assets: ${pngFiles.length} WebP files (${converted} updated), ` +
       `${formatBytes(sourceBytes)} -> ${formatBytes(outputBytes)} (${savedPercent}% smaller).`
   );
+}
+
+function getStoryProfile(sourcePath) {
+  const relativePath = path.relative(assetsRoot, sourcePath).replaceAll("\\", "/");
+  if (/^story\/(?:backgrounds|cg)\//.test(relativePath)) {
+    return { width: 1280, height: 720, quality: 72 };
+  }
+  if (/^story\/portraits\//.test(relativePath)) {
+    return { width: 720, height: 960, quality: 72 };
+  }
+  return null;
 }
 
 function formatBytes(bytes) {

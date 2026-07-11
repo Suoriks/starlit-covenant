@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   localizeTemplate,
+  registerTranslations,
   setI18nLanguage,
   translateRussianToEnglish
 } from "../src/i18n/domTranslation";
@@ -12,6 +13,11 @@ describe("semantic render-time localization", () => {
     expect(translateRussianToEnglish("Защита сохранения")).toBe("Save protection");
     expect(translateRussianToEnglish("Отменить сброс")).toBe("Undo reset");
     expect(translateRussianToEnglish("Пассивы отряда")).toBe("Squad passives");
+  });
+
+  it("keeps curated overrides ahead of lazy feature dictionaries", () => {
+    registerTranslations({ "Цель": "Target" });
+    expect(translateRussianToEnglish("Цель")).toBe("Objective");
   });
 
   it("localizes dynamic combat templates without transliterating their prose", () => {

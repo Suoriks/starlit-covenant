@@ -15,14 +15,19 @@ export interface StoryBeat {
   cue?: string;
   portrait?: string;
   portraitAlt?: string;
+  portraitSide?: "left" | "right";
   background?: string;
+  illustration?: string;
+  illustrationAlt?: string;
   mood?: StoryMood;
 }
 
 export interface StoryScene {
   id: string;
   title: string;
+  chapter?: string;
   location?: string;
+  objective?: string;
   backdrop?: string;
   tone?: StoryMood;
   beats: readonly StoryBeat[];
@@ -30,6 +35,7 @@ export interface StoryScene {
 
 export interface VisualNovelCopy {
   sceneLabel: string;
+  objectiveLabel: string;
   previous: string;
   next: string;
   complete: string;

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, FastForward, MapPin } from "lucide-react";
+import { ChevronLeft, ChevronRight, FastForward, MapPin, Target } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { useDialogFocus } from "../../hooks/useDialogFocus";
@@ -7,6 +7,7 @@ import "./visual-novel-scene.css";
 
 const defaultCopy: VisualNovelCopy = {
   sceneLabel: "Сюжетная сцена",
+  objectiveLabel: "Цель",
   previous: "Назад",
   next: "Далее",
   complete: "Продолжить",
@@ -78,9 +79,10 @@ export default function VisualNovelScene({
   const beat = scene.beats[beatIndex];
   const titleId = useId();
   const dialogueId = useId();
+  const objectiveId = useId();
   const handleSkip = () => onSkip?.();
   const dialogRef = useDialogFocus<HTMLElement>(handleSkip, {
-    initialFocusSelector: ".vn-scene__button--primary",
+    initialFocusContainer: true,
     restoreFocusSelector: '[data-tutorial-target="hand"], [data-tutorial-target="battle"], #main-content'
   });
 
@@ -125,6 +127,13 @@ export default function VisualNovelScene({
   const mood = beat?.mood ?? scene.tone ?? "calm";
   const background = beat?.background ?? scene.backdrop;
   const portrait = beat?.portrait ?? (beat?.heroineId ? resolvePortrait?.(beat.heroineId, beat) : undefined);
+  const illustration = beat?.illustration;
+  const portraitSide = beat?.portraitSide ?? (beat?.heroineId ? "left" : portrait ? "right" : "left");
+  const stageVisualClass = illustration
+    ? "vn-scene__stage--illustrated"
+    : portrait
+      ? `vn-scene__stage--portrait-${portraitSide}`
+      : "vn-scene__stage--no-portrait";
   const progressText = copy.progress(Math.min(beatIndex + 1, scene.beats.length), scene.beats.length);
   const isLastBeat = beatIndex >= scene.beats.length - 1;
 
@@ -145,13 +154,21 @@ export default function VisualNovelScene({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={beat ? dialogueId : undefined}
+        aria-describedby={beat ? `${scene.objective ? `${objectiveId} ` : ""}${dialogueId}` : undefined}
         onKeyDown={handleKeyDown}
         tabIndex={-1}
       >
         <header className="vn-scene__header">
           <div>
-            <p className="vn-scene__eyebrow">{copy.sceneLabel}</p>
+            <div className="vn-scene__eyebrow-row">
+              <p className="vn-scene__eyebrow">{copy.sceneLabel}</p>
+              {scene.chapter ? (
+                <>
+                  <span className="vn-scene__eyebrow-divider" aria-hidden="true">/</span>
+                  <p className="vn-scene__chapter">{scene.chapter}</p>
+                </>
+              ) : null}
+            </div>
             <h2 id={titleId}>{scene.title}</h2>
             {scene.location ? (
               <p className="vn-scene__location">
@@ -168,15 +185,32 @@ export default function VisualNovelScene({
           ) : null}
         </header>
 
+        {scene.objective ? (
+          <aside className="vn-scene__objective">
+            <Target size={17} aria-hidden="true" />
+            <p id={objectiveId}>
+              <strong>{copy.objectiveLabel}:</strong>{" "}
+              {scene.objective}
+            </p>
+          </aside>
+        ) : null}
+
         {beat ? (
-          <div className={`vn-scene__stage vn-scene__stage--${mood}`} key={beat.id ?? `${scene.id}-${beatIndex}`}>
-            <div className={`vn-scene__portrait ${portrait ? "has-image" : "is-silhouette"}`} aria-hidden={!portrait}>
-              {portrait ? (
+          <div
+            className={`vn-scene__stage vn-scene__stage--${mood} ${stageVisualClass}`}
+            data-portrait-side={!illustration && portrait ? portraitSide : undefined}
+            data-scene-visual={illustration ? "illustration" : portrait ? "portrait" : "none"}
+            key={beat.id ?? `${scene.id}-${beatIndex}`}
+          >
+            {illustration ? (
+              <figure className="vn-scene__illustration">
+                <img src={illustration} alt={beat.illustrationAlt ?? ""} />
+              </figure>
+            ) : portrait ? (
+              <div className="vn-scene__portrait has-image">
                 <img src={portrait} alt={beat.portraitAlt ?? beat.speaker} />
-              ) : (
-                <span>{beat.speaker.slice(0, 1).toLocaleUpperCase()}</span>
-              )}
-            </div>
+              </div>
+            ) : null}
             <div className="vn-scene__speech" aria-live="polite" aria-atomic="true">
               {beat.cue ? <p className="vn-scene__cue">{beat.cue}</p> : null}
               <p className="vn-scene__speaker">{beat.speaker}</p>

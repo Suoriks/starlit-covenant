@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 
 interface DialogFocusOptions {
   initialFocusSelector?: string;
+  initialFocusContainer?: boolean;
   restoreFocusSelector?: string;
 }
 
@@ -22,10 +23,12 @@ export function useDialogFocus<T extends HTMLElement>(onClose: () => void, optio
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusableSelector = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex='-1'])";
     const focusable = () => Array.from(dialogElement.querySelectorAll<HTMLElement>(focusableSelector));
-    const requestedInitialFocus = optionsRef.current.initialFocusSelector
-      ? dialogElement.querySelector<HTMLElement>(optionsRef.current.initialFocusSelector)
-      : null;
-    (requestedInitialFocus ?? focusable()[0] ?? dialogElement).focus();
+    const requestedInitialFocus = optionsRef.current.initialFocusContainer
+      ? dialogElement
+      : optionsRef.current.initialFocusSelector
+        ? dialogElement.querySelector<HTMLElement>(optionsRef.current.initialFocusSelector)
+        : null;
+    (requestedInitialFocus ?? focusable()[0] ?? dialogElement).focus({ preventScroll: true });
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {

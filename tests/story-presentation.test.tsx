@@ -6,7 +6,9 @@ import type { StoryScene } from "../src/features/story";
 const scene: StoryScene = {
   id: "intro",
   title: "Последний поезд",
+  chapter: "Пролог",
   location: "Астрея, нулевая платформа",
+  objective: "Найти источник восьмого сигнала.",
   backdrop: "/assets/key-art.png",
   tone: "tense",
   beats: [
@@ -20,6 +22,8 @@ const scene: StoryScene = {
     {
       id: "curator-answer",
       speaker: "Куратор",
+      portrait: "/assets/curator.png",
+      portraitAlt: "Куратор",
       text: "А если будет восемь?",
       mood: "ominous"
     }
@@ -40,7 +44,12 @@ describe("VisualNovelScene", () => {
     );
 
     const dialog = screen.getByRole("dialog", { name: scene.title });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Далее" }));
+    expect(document.activeElement).toBe(dialog);
+    expect(screen.getByText(scene.chapter!)).toBeTruthy();
+    expect(screen.getByRole("complementary").textContent).toBe(`Цель: ${scene.objective}`);
+    const describedBy = dialog.getAttribute("aria-describedby")?.split(" ") ?? [];
+    expect(describedBy).toHaveLength(2);
+    expect(describedBy.every((id) => Boolean(document.getElementById(id)))).toBe(true);
     expect(screen.getByText(scene.location!)).toBeTruthy();
     expect(screen.getByText(scene.beats[0].text)).toBeTruthy();
     expect(screen.getByRole("img", { name: "Ирис" }).getAttribute("src")).toBe("/assets/heroines/iris.png");
@@ -48,6 +57,8 @@ describe("VisualNovelScene", () => {
 
     fireEvent.keyDown(dialog, { key: "ArrowRight" });
     expect(screen.getByText(scene.beats[1].text)).toBeTruthy();
+    expect(dialog.querySelector(".vn-scene__stage")?.getAttribute("data-portrait-side")).toBe("right");
+    expect(dialog.querySelector(".vn-scene__stage--portrait-right")).toBeTruthy();
     expect(screen.getByRole("progressbar").getAttribute("aria-valuetext")).toBe("Реплика 2 из 2");
     expect(onBeatChange).toHaveBeenLastCalledWith(1, scene.beats[1]);
 
@@ -65,10 +76,32 @@ describe("VisualNovelScene", () => {
     );
 
     expect(container.querySelector(".vn-scene")?.getAttribute("data-motion")).toBe("reduced");
+    expect(container.querySelector(".vn-scene__stage--no-portrait")).toBeTruthy();
+    expect(container.querySelector(".vn-scene__portrait")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Пропустить сцену" }));
     expect(onSkip).toHaveBeenCalledOnce();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onSkip).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a key illustration directly instead of a letter placeholder", () => {
+    const illustratedScene: StoryScene = {
+      id: "illustrated",
+      title: "Рассвет",
+      beats: [{
+        speaker: "Городской эфир",
+        text: "Журнал открыт.",
+        illustration: "/assets/story/cg/dawn.webp",
+        illustrationAlt: "Имена возвращаются в городской реестр"
+      }]
+    };
+
+    const { container } = render(<VisualNovelScene scene={illustratedScene} onComplete={vi.fn()} />);
+
+    expect(screen.getByRole("img", { name: "Имена возвращаются в городской реестр" }).getAttribute("src"))
+      .toBe("/assets/story/cg/dawn.webp");
+    expect(container.querySelector(".vn-scene__stage--illustrated")).toBeTruthy();
+    expect(container.querySelector(".vn-scene__portrait")).toBeNull();
   });
 
   it("resets its cursor when the scene changes and handles an empty scene safely", () => {

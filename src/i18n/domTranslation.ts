@@ -31,8 +31,9 @@ export function syncDocumentLanguage(language: AppLanguage): void {
 export function registerTranslations(entries: Readonly<Record<string, string>>): void {
   let changed = false;
   for (const [source, target] of Object.entries(entries)) {
-    if (translationDictionary[source] !== target) {
-      translationDictionary[source] = target;
+    const preferredTarget = ruEnOverrides[source] ?? target;
+    if (translationDictionary[source] !== preferredTarget) {
+      translationDictionary[source] = preferredTarget;
       changed = true;
     }
   }

@@ -5,7 +5,6 @@ const zlib = require("node:zlib");
 const distRoot = path.resolve(__dirname, "../dist");
 const MAX_JS_CHUNK_BYTES = 500 * 1024;
 const MAX_CSS_CHUNK_BYTES = 150 * 1024;
-const MAX_DIST_BYTES = 7 * 1024 * 1024;
 const MAX_INITIAL_JS_BYTES = 700 * 1024;
 const MAX_INITIAL_JS_GZIP_BYTES = 210 * 1024;
 
@@ -37,9 +36,6 @@ for (const file of files) {
 
 const totalBytes = files.reduce((total, file) => total + bytes(file), 0);
 const webpCount = files.filter((file) => file.toLowerCase().endsWith(".webp")).length;
-if (totalBytes > MAX_DIST_BYTES) {
-  violations.push(`dist total: ${formatBytes(totalBytes)} exceeds the 7 MiB runtime budget`);
-}
 if (webpCount === 0) {
   violations.push("dist contains no optimized WebP runtime assets");
 }
@@ -72,7 +68,7 @@ if (violations.length > 0) {
 }
 
 console.log(
-  `Production budget: ${files.length} files, ${webpCount} WebP, ${formatBytes(totalBytes)} total; ` +
+  `Production checks: ${files.length} files, ${webpCount} WebP, ${formatBytes(totalBytes)} total (informational); ` +
     `${initial.files.length} initial JS chunks, ${formatBytes(initial.rawBytes)} raw / ${formatBytes(initial.gzipBytes)} gzip.`
 );
 

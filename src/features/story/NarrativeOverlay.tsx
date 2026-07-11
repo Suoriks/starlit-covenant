@@ -36,7 +36,8 @@ function resolveRuntimeScene(scene: StoryScene): StoryScene {
     beats: scene.beats.map((beat) => ({
       ...beat,
       portrait: storyAssetPath(beat.portrait),
-      background: storyAssetPath(beat.background)
+      background: storyAssetPath(beat.background),
+      illustration: storyAssetPath(beat.illustration)
     }))
   };
   runtimeSceneCache.set(scene.id, resolved);
